@@ -1,0 +1,252 @@
+"""Authenticated Flexible CV Builder endpoints."""
+
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Query, Response
+
+from app.api.deps import CurrentUserID, DatabaseSession
+from app.core.cv_templates import CV_TYPES, LANGUAGES, SECTION_PRESETS, SOURCE_CATEGORIES, TEMPLATES
+from app.models.cv import cvs, items, sections
+from app.schemas.cv import (
+    CVCreate,
+    CVUpdate,
+    Duplicate,
+    ItemCreate,
+    ItemUpdate,
+    ListOptions,
+    PersonalDetails,
+    PickerOptions,
+    Refresh,
+    Reorder,
+    SectionCreate,
+    SectionUpdate,
+)
+from app.schemas.repository import IndexPage, SearchOptions
+from app.services import cv_content as content
+from app.services import cv_service as service
+from app.services.repository_service import search_index
+
+router = APIRouter(tags=["CV builder"])
+
+
+@router.get("/cv-templates")
+def templates(_: CurrentUserID) -> dict:
+    return {
+        "templates": list(TEMPLATES.values()),
+        "cv_types": CV_TYPES,
+        "languages": LANGUAGES,
+        "section_presets": SECTION_PRESETS,
+        "source_categories": {key: value.label for key, value in SOURCE_CATEGORIES.items()},
+    }
+
+
+@router.post("/cvs", status_code=201)
+def create(db: DatabaseSession, user_id: CurrentUserID, data: CVCreate) -> dict:
+    return service.create(db, user_id, data)
+
+
+@router.get("/cvs")
+def list_documents(
+    db: DatabaseSession, user_id: CurrentUserID, opts: Annotated[ListOptions, Query()]
+) -> list[dict]:
+    return service.list_cvs(db, user_id, opts)
+
+
+@router.get("/cvs/{cv_id}")
+def get_document(cv_id: UUID, db: DatabaseSession, user_id: CurrentUserID) -> dict:
+    return service.detail(db, service.get_cv(db, user_id, cv_id))
+
+
+@router.patch("/cvs/{cv_id}")
+def update(cv_id: UUID, db: DatabaseSession, user_id: CurrentUserID, data: CVUpdate) -> dict:
+    return service.update_cv(db, service.get_cv(db, user_id, cv_id, data.expected_revision), data)
+
+
+@router.delete("/cvs/{cv_id}", status_code=204)
+def delete(
+    cv_id: UUID,
+    db: DatabaseSession,
+    user_id: CurrentUserID,
+    expected_revision: Annotated[int, Query(ge=1)],
+    confirm: bool = False,
+) -> Response:
+    cv = service.get_cv(db, user_id, cv_id, expected_revision)
+    if not confirm:
+        raise service.ConfirmCV
+    service.delete_child(db, cvs, cv, cv_id)
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.post("/cvs/{cv_id}/duplicate", status_code=201)
+def duplicate(cv_id: UUID, db: DatabaseSession, user_id: CurrentUserID, data: Duplicate) -> dict:
+    return service.duplicate(db, service.get_cv(db, user_id, cv_id, data.expected_revision), data)
+
+
+@router.get("/cvs/{cv_id}/preview")
+def preview(cv_id: UUID, db: DatabaseSession, user_id: CurrentUserID) -> dict:
+    return service.detail(db, service.get_cv(db, user_id, cv_id), visible_only=True)
+
+
+@router.patch("/cvs/{cv_id}/personal-details")
+def personal(
+    cv_id: UUID,
+    db: DatabaseSession,
+    user_id: CurrentUserID,
+    data: PersonalDetails,
+) -> dict:
+    return service.save_personal(
+        db, service.get_cv(db, user_id, cv_id, data.expected_revision), data
+    )
+
+
+@router.post("/cvs/{cv_id}/sections", status_code=201)
+def add_section(
+    cv_id: UUID,
+    db: DatabaseSession,
+    user_id: CurrentUserID,
+    data: SectionCreate,
+) -> dict:
+    return service.add_section(db, service.get_cv(db, user_id, cv_id, data.expected_revision), data)
+
+
+@router.put("/cvs/{cv_id}/sections/reorder")
+def reorder_sections(
+    cv_id: UUID,
+    db: DatabaseSession,
+    user_id: CurrentUserID,
+    data: Reorder,
+) -> dict:
+    cv = service.get_cv(db, user_id, cv_id, data.expected_revision)
+    return service.reorder(db, sections, cv, data.ids)
+
+
+@router.patch("/cvs/{cv_id}/sections/{section_id}")
+def update_section(
+    cv_id: UUID,
+    section_id: UUID,
+    db: DatabaseSession,
+    user_id: CurrentUserID,
+    data: SectionUpdate,
+) -> dict:
+    cv = service.get_cv(db, user_id, cv_id, data.expected_revision)
+    section = service.child(db, sections, cv, section_id)
+    changes = data.model_dump(exclude_none=True, exclude={"expected_revision"})
+    service.update_child(db, sections, cv, section["id"], **changes)
+    return service.finish(db, cv)
+
+
+@router.delete("/cvs/{cv_id}/sections/{section_id}")
+def remove_section(
+    cv_id: UUID,
+    section_id: UUID,
+    db: DatabaseSession,
+    user_id: CurrentUserID,
+    expected_revision: Annotated[int, Query(ge=1)],
+    confirm: bool = False,
+) -> dict:
+    cv = service.get_cv(db, user_id, cv_id, expected_revision)
+    section = service.child(db, sections, cv, section_id)
+    if not confirm:
+        raise service.ConfirmCV
+    service.delete_child(db, sections, cv, section["id"])
+    return service.finish(db, cv)
+
+
+@router.get("/cvs/{cv_id}/available-content")
+def available(
+    cv_id: UUID,
+    db: DatabaseSession,
+    user_id: CurrentUserID,
+    opts: Annotated[PickerOptions, Query()],
+) -> IndexPage:
+    service.get_cv(db, user_id, cv_id)
+    return IndexPage.model_validate(
+        search_index(
+            db,
+            user_id,
+            SearchOptions(
+                q=opts.search, category=opts.category, limit=opts.limit, offset=opts.offset
+            ),
+            excluded=frozenset({"custom-sections"}),
+        )
+    )
+
+
+@router.get("/cvs/{cv_id}/available-content/{category}/{source_id}")
+def available_detail(
+    cv_id: UUID,
+    category: str,
+    source_id: UUID,
+    db: DatabaseSession,
+    user_id: CurrentUserID,
+) -> dict:
+    service.get_cv(db, user_id, cv_id)
+    return content.source_snapshot(db, user_id, category, source_id)
+
+
+@router.post("/cvs/{cv_id}/sections/{section_id}/items", status_code=201)
+def add_items(
+    cv_id: UUID,
+    section_id: UUID,
+    db: DatabaseSession,
+    user_id: CurrentUserID,
+    data: ItemCreate,
+) -> dict:
+    cv = service.get_cv(db, user_id, cv_id, data.expected_revision)
+    return content.add_items(db, cv, service.child(db, sections, cv, section_id), data)
+
+
+@router.patch("/cvs/{cv_id}/items/{item_id}")
+def update_item(
+    cv_id: UUID,
+    item_id: UUID,
+    db: DatabaseSession,
+    user_id: CurrentUserID,
+    data: ItemUpdate,
+) -> dict:
+    cv = service.get_cv(db, user_id, cv_id, data.expected_revision)
+    return content.update_item(db, cv, service.child(db, items, cv, item_id), data)
+
+
+@router.delete("/cvs/{cv_id}/items/{item_id}")
+def remove_item(
+    cv_id: UUID,
+    item_id: UUID,
+    db: DatabaseSession,
+    user_id: CurrentUserID,
+    expected_revision: Annotated[int, Query(ge=1)],
+    confirm: bool = False,
+) -> dict:
+    cv = service.get_cv(db, user_id, cv_id, expected_revision)
+    item = service.child(db, items, cv, item_id)
+    if not confirm:
+        raise service.ConfirmCV
+    service.delete_child(db, items, cv, item["id"])
+    return service.finish(db, cv)
+
+
+@router.put("/cvs/{cv_id}/sections/{section_id}/items/reorder")
+def reorder_items(
+    cv_id: UUID,
+    section_id: UUID,
+    db: DatabaseSession,
+    user_id: CurrentUserID,
+    data: Reorder,
+) -> dict:
+    cv = service.get_cv(db, user_id, cv_id, data.expected_revision)
+    section = service.child(db, sections, cv, section_id)
+    return service.reorder(db, items, cv, data.ids, section["id"])
+
+
+@router.post("/cvs/{cv_id}/items/{item_id}/refresh")
+def refresh(
+    cv_id: UUID,
+    item_id: UUID,
+    db: DatabaseSession,
+    user_id: CurrentUserID,
+    data: Refresh,
+) -> dict:
+    cv = service.get_cv(db, user_id, cv_id, data.expected_revision if data.confirm else None)
+    return content.refresh(db, cv, service.child(db, items, cv, item_id), data)

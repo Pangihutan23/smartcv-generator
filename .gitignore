@@ -1,0 +1,52 @@
+# Node.js dan Next.js
+node_modules/
+.next/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Konfigurasi lokal dan rahasia
+.env
+.env.*
+!.env.example
+
+# Seluruh isi direktori dataset dianggap privat.
+/datasets/**
+*.parquet
+
+# Bobot model dan checkpoint
+/models/weights/
+/models/checkpoints/
+/models/**/*.bin
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+*.onnx
+*.gguf
+*.h5
+
+# File sementara, cache, dan log
+tmp/
+temp/
+.cache/
+*.tmp
+*.temp
+*.log
+*.swp
+*~
+
+# Hasil build dan pengemasan
+build/
+dist/
+out/
+coverage/
+/apps/web/playwright-report/
+/apps/web/test-results/
+*.tsbuildinfo
+*.egg-info/

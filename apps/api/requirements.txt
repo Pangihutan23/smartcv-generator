@@ -1,0 +1,33 @@
+# API, database, and authentication
+fastapi==0.165.0
+uvicorn[standard]==0.54.0
+sqlalchemy==2.1.9
+alembic==1.20.1
+psycopg[binary]==3.3.9
+pgvector==0.5.1
+pydantic==2.14.4
+pydantic-settings==2.16.3
+python-dotenv==1.2.4
+python-multipart==0.0.34
+email-validator==2.4.0
+PyJWT==2.15.1
+pwdlib[argon2]==0.4.2
+httpx==0.28.1
+
+# ML and NLP. The hashed PyTorch CPU wheel targets Windows x64 and CPython 3.12.
+torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.15.0%2Bcpu-cp312-cp312-win_amd64.whl#sha256=5af9fb357790db09e62484b12032304f046c22c4b1895ca88c4cf5987ea369ca
+transformers==5.24.0
+sentence-transformers==6.3.0
+scikit-learn==1.9.1
+pandas==3.1.1
+numpy==2.5.5
+scipy==1.18.1
+pyarrow==26.0.1
+rapidfuzz==3.14.6
+nltk==3.10.4
+
+# Document processing
+pymupdf==2.1
+pypdf==7.1.1
+python-docx==1.2.0
+jinja2==3.1.6
