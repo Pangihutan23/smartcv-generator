@@ -1,56 +1,36 @@
 "use client";
 
-import { useState } from "react";
-import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Database, Plus, Pencil, Trash2 } from "lucide-react";
+import { useDeferredValue, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronLeft, Plus, Pencil, Trash2 } from "lucide-react";
 import { EntryForm } from "./entry-form";
-import RepositoryLogin from "./repository-login";
+import { useWorkspace } from "../cvs/cv-session";
+import { ActionButton, PageTitle, Skeleton } from "../workspace-ui";
 import {
-  createRepositoryApi, lookupAll, message, queryString,
+  lookupAll, message, queryString,
   type Category, type Entry, type IndexEntry, type Page, type RepositoryApi, type User,
 } from "./repository-api";
 import {
   CategoryCard, CategoryIcon, DataList, DeleteConfirmation, EmptyState, ErrorState, FilterBar, LoadingState,
-  Modal, Pagination, RepositoryHeader, RepositorySidebar, SearchBar, displayOption,
+  Modal, Pagination, SearchBar, displayOption,
 } from "./repository-ui";
 
 const PAGE_SIZE = 8;
 type Selection = { category: Category; id: string };
 type EditSelection = { category: Category; entry?: Entry };
 
-export default function RepositoryDashboard() {
-  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } }));
-  const [api] = useState(createRepositoryApi);
-  return <QueryClientProvider client={client}><RepositoryShell api={api}/></QueryClientProvider>;
-}
+const categoryGroups = [
+  ["Profile", ["education", "languages"]],
+  ["Experience", ["work-experiences", "internships", "organizations", "committees", "volunteering"]],
+  ["Portfolio", ["projects", "publications"]],
+  ["Credentials", ["certifications", "achievements", "courses"]],
+  ["Skills", ["skills"]],
+  ["Custom", ["custom-sections", "custom-entries"]],
+] as const;
 
-export function RepositoryShell({ api }: { api: RepositoryApi }) {
-  const query = useQueryClient();
-  const [signedOutMenu, setSignedOutMenu] = useState(false);
-  const session = useQuery({ queryKey: ["session"], queryFn: () => api.restore(), staleTime: Infinity });
-  const signOut = useMutation({
-    mutationFn: () => api.logout(),
-    onSuccess: async () => {
-      await query.cancelQueries({ queryKey: ["repository"] });
-      query.setQueryData(["session"], null);
-      query.removeQueries({ queryKey: ["repository"] });
-    },
-  });
-  if (session.data) return <Workspace key={session.data.id} user={session.data} api={api}
-    onLogout={() => signOut.mutate()} authError={signOut.error ? message(signOut.error) : undefined}/>;
-  return <div className="repo-shell">
-    <RepositorySidebar categories={[]} selected={null} onSelect={() => undefined}
-      open={signedOutMenu} onClose={() => setSignedOutMenu(false)} signedIn={false}/>
-    {signedOutMenu && <button className="repo-mobile-shade" aria-label="Close navigation" onClick={() => setSignedOutMenu(false)}/>}
-    <div className="repo-panel">
-      <RepositoryHeader onMenu={() => setSignedOutMenu(true)}/>
-      <main className="repo-main">
-        {session.isPending ? <LoadingState label="Checking session…"/> : session.isError
-          ? <ErrorState text={message(session.error)} retry={() => void session.refetch()}/>
-          : <RepositoryLogin api={api} onLogin={(user) => query.setQueryData(["session"], user)}/>}
-      </main>
-    </div>
-  </div>;
+export default function RepositoryDashboard() {
+  const { user, auth, notify, setUnsaved } = useWorkspace();
+  return <RepositoryWorkspace api={auth} user={user} notify={notify} setUnsaved={setUnsaved} />;
 }
 
 function entryIndex(entry: Entry, category: Category): IndexEntry {
@@ -92,8 +72,8 @@ function EntryDetails({ entry, category, sections, skills, onEdit, onDelete }: {
   </>;
 }
 
-function Workspace({ api, user, onLogout, authError }: {
-  api: RepositoryApi; user: User; onLogout: () => void; authError?: string;
+export function RepositoryWorkspace({ api, user, notify, setUnsaved }: {
+  api: RepositoryApi; user: User; notify: (text: string) => void; setUnsaved?: (value: boolean) => void;
 }) {
   const client = useQueryClient();
   const key = ["repository", user.id];
@@ -102,12 +82,10 @@ function Workspace({ api, user, onLogout, authError }: {
   const [sort, setSort] = useState("updated_desc");
   const [filter, setFilter] = useState("");
   const [offset, setOffset] = useState(0);
-  const [mobileMenu, setMobileMenu] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [editing, setEditing] = useState<EditSelection | null>(null);
   const [detail, setDetail] = useState<Selection | null>(null);
   const [deleting, setDeleting] = useState<(Selection & { title: string }) | null>(null);
-  const [notice, setNotice] = useState("");
 
   const catalog = useQuery({ queryKey: [...key, "categories"], queryFn: ({ signal }) =>
     api.request<Category[]>("/repository/categories", { signal }), staleTime: Infinity });
@@ -115,7 +93,8 @@ function Workspace({ api, user, onLogout, authError }: {
   const category = categories.find((item) => item.path === categoryPath);
   const totals = useQuery({ queryKey: [...key, "summary"], queryFn: ({ signal }) =>
     api.request<Record<string, number>>("/repository/summary", { signal }) });
-  const query = q.trim();
+  const query = useDeferredValue(q.trim());
+  const totalEntries = totals.data && Object.values(totals.data).reduce((sum, count) => sum + count, 0);
   const mode = category ? "category" : query ? "search" : "recent";
   const shown = useQuery({
     queryKey: [...key, "list", mode, category?.path, query, offset, sort, filter],
@@ -156,7 +135,7 @@ function Workspace({ api, user, onLogout, authError }: {
       }),
     onSuccess: (_, { edit }) => {
       void client.invalidateQueries({ queryKey: key });
-      setNotice(edit.entry ? "Entry updated." : "Entry added.");
+      notify(edit.entry ? "Entry updated." : "Entry added.");
       setEditing(null);
     },
   });
@@ -166,70 +145,75 @@ function Workspace({ api, user, onLogout, authError }: {
       if (offset && shown.data?.items.length === 1) setOffset(Math.max(0, offset - PAGE_SIZE));
       void client.invalidateQueries({ queryKey: key });
       setDeleting(null);
-      setNotice("Entry deleted.");
+      notify("Entry deleted.");
     },
   });
 
   const changeCategory = (path: string | null) => {
-    setCategoryPath(path); setOffset(0); setQ(""); setFilter(""); setSort("updated_desc"); setMobileMenu(false);
+    setCategoryPath(path); setOffset(0); setQ(""); setFilter(""); setSort("updated_desc");
   };
   const openEntry = (item: IndexEntry) => {
     const selected = categories.find(({ path }) => path === item.category);
     if (selected) setDetail({ category: selected, id: item.id });
   };
   const beginCreation = (selected?: Category) => {
-    setNotice("");
     if (selected) setEditing({ category: selected });
     else setChoosing(true);
   };
 
-  return <div className="repo-shell">
-    <RepositorySidebar categories={categories} selected={categoryPath} onSelect={changeCategory}
-      open={mobileMenu} onClose={() => setMobileMenu(false)} signedIn/>
-    {mobileMenu && <button className="repo-mobile-shade" aria-label="Close navigation" onClick={() => setMobileMenu(false)}/>}
-    <div className="repo-panel">
-      <RepositoryHeader user={user.full_name} onLogout={onLogout} onMenu={() => setMobileMenu(true)}/>
-      <main className="repo-main">
-        <div className="repo-hero">
-          <div className="repo-hero-copy">
-            <span className="repo-hero-icon">{category ? <CategoryIcon path={category.path} size={25}/> : <Database size={26}/>}</span>
-            <div><h1>{category ? category.label : "Personal Data Repository"}</h1>
-              <p>{category ? "Manage your saved entries in this category." : "Keep your professional information organized and ready to reuse."}</p></div>
-          </div>
-          <button className="repo-button repo-primary" disabled={!categories.length} onClick={() => beginCreation(category)}><Plus size={20}/>Add entry</button>
-        </div>
-        {authError && <ErrorState text={authError}/>}
-        {notice && <div role="status" className="repo-notice">{notice}</div>}
+  return <main className="ws-page ws-repository">
+    {category && <button type="button" className="ws-repo-back ws-text-link" onClick={() => changeCategory(null)}>
+      <ChevronLeft size={16} aria-hidden="true" />All categories
+    </button>}
+    <PageTitle title={category?.label ?? "Personal Data Repository"}
+      description={category ? "Manage the saved entries in this category." : "Keep your experience, skills, and achievements organized for your CVs."}
+      action={<ActionButton onClick={() => beginCreation(category)} disabled={!categories.length}><Plus aria-hidden="true" />Add entry</ActionButton>} />
         {catalog.isError ? <ErrorState text={message(catalog.error)} retry={() => void catalog.refetch()}/>
-          : catalog.isPending ? <LoadingState/> : <>
+          : catalog.isPending ? <Skeleton label="Loading repository…" /> : <>
           <section className="repo-content-block" aria-label="Repository search and filters">
-            <SearchBar value={q} onChange={(text) => { setQ(text); setOffset(0); }}
-              placeholder={category ? "Search " + category.label.toLowerCase() : "Search across your repository"}/>
+            <div className="ws-repo-controls">
+              <SearchBar value={q} onChange={(text) => { setQ(text); setOffset(0); }}
+                placeholder={category ? "Search " + category.label.toLowerCase() : "Search across your repository"} />
+              {category && <label className="cv-field"><span className="sr-only">Switch repository category</span>
+                <select value={category.path} onChange={(event) => changeCategory(event.target.value || null)}>
+                  <option value="">All categories</option>
+                  {categories.map((item) => <option key={item.path} value={item.path}>{item.label}</option>)}
+                </select>
+              </label>}
+            </div>
             {category && <FilterBar category={category} sort={sort} filter={filter} sections={sections}
                onSort={(value) => { setSort(value); setOffset(0); }}
                onFilter={(value) => { setFilter(value); setOffset(0); }}/>}
           </section>
           {!category && !query && <section className="repo-content-block" aria-label="Categories">
-            <div className="repo-section-heading"><h2>Categories</h2>{totals.data && <span>{Object.values(totals.data).reduce((a, b) => a + b, 0)} total entries</span>}</div>
+            <div className="repo-section-heading"><h2>Categories</h2>{totalEntries !== undefined && <span>{totalEntries} {totalEntries === 1 ? "entry" : "entries"} in repository</span>}</div>
             {totals.isError && <ErrorState text={message(totals.error)} retry={() => void totals.refetch()}/>}
-            <div className="repo-category-grid">{categories.map((item) => <CategoryCard key={item.path} category={item}
-              count={totals.data?.[item.key]} onOpen={() => changeCategory(item.path)}/>)}</div>
+            <nav className="ws-category-sections" aria-label="Repository categories">
+              {categoryGroups.map(([heading, paths]) => {
+                const group = categories.filter((item) => (paths as readonly string[]).includes(item.path));
+                if (!group.length) return null;
+                return <section key={heading}><h3>{heading}</h3><div className="repo-category-grid">
+                  {group.map((item) => <CategoryCard key={item.path} category={item}
+                    count={totals.data?.[item.key]} onOpen={() => changeCategory(item.path)} />)}
+                </div></section>;
+              })}
+            </nav>
           </section>}
           <section className="repo-content-block" aria-label="Entries">
             <div className="repo-section-heading"><h2>{category ? "Entries" : query ? "Search results" : "Recent activity"}</h2>
               {shown.data && <span>{shown.data.total} {shown.data.total === 1 ? "entry" : "entries"}</span>}</div>
-            {shown.isPending ? <LoadingState label="Loading entries…"/> : shown.isError
+            {shown.isPending ? <Skeleton label="Loading entries…" /> : shown.isError
               ? <ErrorState text={message(shown.error)} retry={() => void shown.refetch()}/>
               : shown.data.items.length ? <>
                 <DataList items={shown.data.items} onOpen={openEntry}/>
                 <Pagination offset={offset} limit={PAGE_SIZE} total={shown.data.total} onChange={setOffset}/>
               </> : <EmptyState title={query || filter ? "No matching entries" : "No entries yet"}
-                description={query || filter ? "Try a different search or filter." : "Add information you want to keep in your repository."}
+                description={query || filter ? "Try a different search or filter."
+                  : category ? "You haven’t added an entry in " + category.label.toLowerCase() + " yet."
+                    : "Add information you want to use in future CVs."}
                 onAdd={query || filter ? undefined : () => beginCreation(category)}/>}
           </section>
         </>}
-      </main>
-    </div>
 
     {choosing && <Modal title="Choose a category" onClose={() => setChoosing(false)}>
       <div className="repo-picker">{categories.map((item) => <button key={item.path} className="repo-button"
@@ -246,9 +230,9 @@ function Workspace({ api, user, onLogout, authError }: {
       category={editing.category} entry={editing.entry} sections={sections} skills={skills}
       optionsPending={sectionOptions.isFetching || skillOptions.isFetching}
       optionsError={sectionOptions.error ? message(sectionOptions.error) : skillOptions.error ? message(skillOptions.error) : undefined}
-      onClose={() => setEditing(null)} onSave={async (values) => { await save.mutateAsync({ edit: editing, values }); }}/>}
+      onDirty={setUnsaved} onClose={() => setEditing(null)} onSave={async (values) => { await save.mutateAsync({ edit: editing, values }); }}/>}
     {deleting && <DeleteConfirmation title={deleting.title} busy={remove.isPending}
       error={remove.error ? message(remove.error) : undefined}
       onCancel={() => setDeleting(null)} onDelete={() => remove.mutate(deleting)}/>}
-  </div>;
+  </main>;
 }

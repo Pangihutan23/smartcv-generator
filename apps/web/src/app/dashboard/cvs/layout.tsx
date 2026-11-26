@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
-import CVSession from "./cv-session";
-import "../repository/repository.css";
-import "./cv.css";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "My CVs | SmartCV AI" };
 
 export default function CVLayout({ children }: { children: ReactNode }) {
-  return <CVSession>{children}</CVSession>;
+  return children;
 }
 

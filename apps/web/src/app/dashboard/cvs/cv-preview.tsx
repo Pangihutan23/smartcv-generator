@@ -1,5 +1,8 @@
+import { useQuery } from "@tanstack/react-query";
 import type { CSSProperties } from "react";
-import { personalFields, type CV, type Language, type PersonalKey, type Snapshot, type SnapshotField, type Template } from "./cv-api";
+import { ApiError, message } from "../repository/repository-api";
+import { ErrorState, LoadingState } from "../repository/repository-ui";
+import type { CV, CVApi, Language, Snapshot, SnapshotField, Template } from "./cv-api";
 
 const fieldLabelsID: Record<string, string> = {
   description: "Deskripsi", start_date: "Mulai", end_date: "Selesai", issue_date: "Diterbitkan",
@@ -69,34 +72,24 @@ export function SnapshotBlock({ snapshot, language }: { snapshot: Snapshot; lang
   </div>;
 }
 
-const waysToContact: PersonalKey[] = ["email", "phone", "location", "linkedin_url", "github_url", "portfolio_url", "website"];
-
-export function CVPreview({ cv, zoom = 100 }: { cv: CV; zoom?: number }) {
-  const personal = cv.personal_details_snapshot;
-  const sections = cv.sections.filter((section) => section.is_visible);
-  return <div className="cv-preview-scroll" aria-label="CV page preview">
-    <div className="cv-preview-scale" style={{ zoom: zoom / 100 }}>
-      <article className="cv-paper" aria-label="CV document" lang={cv.language} style={templateStyle(cv.template)}
-        data-style={cv.template.section_layout}>
-        {sections.length === 0 && <p className="cv-blank-preview">{cv.language === "id" ? "Tambahkan bagian untuk melihat isi CV." : "Add a section to preview your CV."}</p>}
-        <div className="cv-paper-sections">
-          {sections.map((section) => <section className="cv-paper-section" key={section.id} data-type={section.section_type}>
-            <h3>{section.title}</h3>
-            {section.section_type === "personal" && <div className="cv-personal-preview">
-              {personal.full_name && <p className="cv-paper-name">{personal.full_name}</p>}
-              {personal.professional_title && <p className="cv-paper-role">{personal.professional_title}</p>}
-              <ul>{waysToContact.filter((key) => personal[key]).map((key) => <li key={key}
-                aria-label={personalFields[key]}>{personal[key]}</li>)}</ul>
-            </div>}
-            {section.items.map(({ id, content_snapshot, display_override }) => <SnapshotBlock key={id} language={cv.language} snapshot={{
-              title: display_override.title ?? content_snapshot.title, subtitle: display_override.subtitle ?? content_snapshot.subtitle,
-              text: display_override.text ?? content_snapshot.text,
-              fields: content_snapshot.fields.filter((field) => !display_override.hidden_fields?.includes(field.key)),
-            }} />)}
-          </section>)}
-        </div>
-      </article>
-    </div>
+export function CVPreview({ api, cv, template, zoom = 100, onConflict }: {
+  api: CVApi; cv: Pick<CV, "id" | "revision">; template?: Template; zoom?: number; onConflict?: () => void;
+}) {
+  const preview = useQuery({
+    queryKey: ["cv-html", cv.id, cv.revision, template?.key, template?.version],
+    queryFn: ({ signal }) => api.html(cv.id, cv.revision, template, signal),
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+  if (preview.isPending) return <LoadingState label="Rendering preview…" />;
+  if (preview.isError) {
+    const conflict = preview.error instanceof ApiError && preview.error.code === "cv_conflict";
+    return <ErrorState text={message(preview.error)}
+      retry={conflict && onConflict ? onConflict : () => void preview.refetch()} />;
+  }
+  return <div className="cv-preview-scroll">
+    <iframe className="cv-preview-document" title="CV document" sandbox="" referrerPolicy="no-referrer"
+      style={{ zoom: zoom / 100 }} srcDoc={preview.data} />
   </div>;
 }
 

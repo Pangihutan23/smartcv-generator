@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { EntryForm } from "@/app/dashboard/repository/entry-form";
-import { RepositoryShell } from "@/app/dashboard/repository/repository-dashboard";
+import { RepositoryWorkspace } from "@/app/dashboard/repository/repository-dashboard";
 import type { Category, Entry, RepositoryApi } from "@/app/dashboard/repository/repository-api";
 
 const category: Category = {
@@ -65,11 +65,13 @@ function mount(initial: Entry[] = [], options?: { pending?: Promise<void>; fail?
   const api: RepositoryApi = {
     request: request as RepositoryApi["request"],
     restore: async () => ({id: "test-user", email: "repository@example.org", full_name: "Test User"}),
-    login: vi.fn(), logout: vi.fn(),
+    login: vi.fn(), logout: vi.fn(), forget: vi.fn(),
   };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={client}><RepositoryShell api={api}/></QueryClientProvider>);
-  return { request };
+  const notify = vi.fn();
+  render(<QueryClientProvider client={client}><RepositoryWorkspace api={api}
+    user={{ id: "test-user", email: "repository@example.org", full_name: "Test User" }} notify={notify} /></QueryClientProvider>);
+  return { request, notify };
 }
 
 function makeEntry(n: number, title = "Project " + n): Entry {
@@ -104,24 +106,24 @@ describe("Personal Data Repository", () => {
   });
 
   it("creates, edits and deletes only after confirmation", async () => {
-    const { request } = mount();
+    const { request, notify } = mount();
     await openProjects();
     expect(await screen.findByText("No entries yet")).toBeVisible();
     fireEvent.click(within(screen.getByRole("main")).getAllByRole("button", {name: "Add entry"})[0]);
     fireEvent.change(screen.getByLabelText(/Project name/), { target: {value: "Portfolio site"} });
     fireEvent.click(screen.getByRole("button", { name: "Save entry" }));
-    expect(await screen.findByText("Entry added.")).toBeVisible();
+    await waitFor(() => expect(notify).toHaveBeenCalledWith("Entry added."));
     fireEvent.click(await screen.findByRole("button", { name: /Portfolio site/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Edit entry" }));
     fireEvent.change(screen.getByLabelText(/Project name/), { target: {value: "Updated site"} });
     fireEvent.click(screen.getByRole("button", { name: "Save entry" }));
-    expect(await screen.findByText("Entry updated.")).toBeVisible();
+    await waitFor(() => expect(notify).toHaveBeenCalledWith("Entry updated."));
     fireEvent.click(await screen.findByRole("button", { name: /Updated site/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
     const confirmation = screen.getByRole("dialog", { name: "Delete entry?" });
     expect(request.mock.calls.some(([, args]) => args?.method === "DELETE")).toBe(false);
     fireEvent.click(within(confirmation).getByRole("button", { name: "Delete entry" }));
-    expect(await screen.findByText("Entry deleted.")).toBeVisible();
+    await waitFor(() => expect(notify).toHaveBeenCalledWith("Entry deleted."));
     expect(await screen.findByText("No entries yet")).toBeVisible();
   });
 

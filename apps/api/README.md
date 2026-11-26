@@ -28,7 +28,19 @@ Integration test membaca cluster SmartCV AI. Jika `DATABASE_URL` kosong, pytest 
 python -m alembic heads
 ```
 
-Alembic mengelola revisi autentikasi. Gunakan `python -m alembic current` untuk melihat revisi yang diterapkan pada database lokal.
+Alembic saat ini berada di revisi `0004_cv_builder`. Gunakan `python -m alembic current` untuk melihat revisi yang diterapkan pada database lokal.
+
+## Ekspor PDF lokal
+
+Pasang Playwright Python dan Chromium dari virtual environment API. Browser diunduh ke cache pengguna Windows.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install playwright==1.65.2
+.\.venv\Scripts\python.exe -m playwright install chromium
+.\.venv\Scripts\python.exe -m pytest tests/unit/test_pdf_rendering.py tests/integration/test_pdf_export.py
+```
+
+[Panduan ekspor PDF](../../docs/PDF_EXPORT.md) menjelaskan endpoint HTML dan PDF, pengaturan cetak, dan penanganan masalah.
 
 Autentikasi memerlukan JWT_SECRET_KEY di .env lokal. Lihat [desain autentikasi](../../docs/AUTHENTICATION_DESIGN.md) untuk endpoint dan kebijakan sesi, serta [arsitektur backend](../../docs/BACKEND_ARCHITECTURE.md) untuk health check dan database.
 

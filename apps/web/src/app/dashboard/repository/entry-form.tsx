@@ -82,7 +82,7 @@ function payloadValue(field: Field, value: FormValue) {
   return field.kind === "number" ? Number(value) : value;
 }
 
-export function EntryForm({ category, entry, sections, skills, optionsPending, optionsError, onClose, onSave }: {
+export function EntryForm({ category, entry, sections, skills, optionsPending, optionsError, onClose, onSave, onDirty }: {
   category: Category;
   entry?: Entry;
   sections: Entry[];
@@ -90,6 +90,7 @@ export function EntryForm({ category, entry, sections, skills, optionsPending, o
   optionsPending?: boolean;
   optionsError?: string;
   onClose: () => void;
+  onDirty?: (dirty: boolean) => void;
   onSave: (values: Record<string, unknown>) => Promise<void>;
 }) {
   const [error, setError] = useState("");
@@ -99,10 +100,13 @@ export function EntryForm({ category, entry, sections, skills, optionsPending, o
   const { register, handleSubmit, control, getValues, setValue, formState } = useForm<Fields>({
     resolver: zodResolver(schema), defaultValues: initial,
   });
-  const { dirtyFields, isSubmitting, errors } = formState;
+  const { dirtyFields, isDirty, isSubmitting, errors } = formState;
+  useEffect(() => { onDirty?.(isDirty || isSubmitting); }, [isDirty, isSubmitting, onDirty]);
+  useEffect(() => () => onDirty?.(false), [onDirty]);
   const skillSelection = useWatch({ control, name: "skill_ids" });
 
   useEffect(() => {
+    if (onDirty) return;
     const changed = () => Object.entries(initial).some(([name, value]) =>
       JSON.stringify(value) !== JSON.stringify(getValues(name)));
     const warn = (event: BeforeUnloadEvent) => {
@@ -112,7 +116,7 @@ export function EntryForm({ category, entry, sections, skills, optionsPending, o
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [getValues, initial]);
+  }, [getValues, initial, onDirty]);
 
   const cancel = () => {
     const changed = Object.entries(initial).some(([name, value]) =>

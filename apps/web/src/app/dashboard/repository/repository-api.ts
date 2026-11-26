@@ -38,13 +38,14 @@ export function message(error: unknown) {
   return error instanceof Error ? error.message : "Something went wrong. Please try again.";
 }
 
-export function createRepositoryApi() {
+export function createRepositoryApi(onExpired?: () => void) {
   let access = "";
+  let authenticated = false;
   let epoch = 0;
   let loggingOut = false;
   let refreshing: Promise<void> | undefined;
 
-  async function fetchApi<T>(path: string, init: RequestInit = {}, token?: string): Promise<T> {
+  async function fetchApi<T>(path: string, init: RequestInit = {}, token?: string, decode?: (response: Response) => Promise<T>): Promise<T> {
     const headers = new Headers(init.headers);
     if (init.body) headers.set("Content-Type", "application/json");
     if (token) headers.set("Authorization", "Bearer " + token);
@@ -61,6 +62,7 @@ export function createRepositoryApi() {
       const data = await response.json().catch(() => null);
       throw new ApiError(response.status, data?.error?.message || "The request could not be completed.", data?.error?.code);
     }
+    if (decode) return decode(response);
     return response.status === 204 ? (undefined as T) : await response.json() as T;
   }
 
@@ -72,31 +74,46 @@ export function createRepositoryApi() {
       .then((result) => {
         if (generation !== epoch) throw new ApiError(401, "The session changed.");
         access = result.access_token;
+        authenticated = true;
       })
       .catch((error) => {
-        if (generation === epoch) access = "";
+        if (generation === epoch) {
+          access = "";
+          if (authenticated && error instanceof ApiError && error.status === 401) {
+            authenticated = false;
+            onExpired?.();
+          }
+        }
         throw error;
       })
       .finally(() => { refreshing = undefined; });
     return refreshing;
   }
 
-  async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  async function request<T>(path: string, init: RequestInit = {}, decode?: (response: Response) => Promise<T>): Promise<T> {
     if (loggingOut) throw new ApiError(401, "Signing out.");
     const generation = epoch;
     if (!access) await refresh();
     const tried = access;
     try {
-      return await fetchApi<T>(path, init, tried);
+      return await fetchApi<T>(path, init, tried, decode);
     } catch (error) {
-      if (!(error instanceof ApiError) || error.status !== 401 || generation !== epoch) throw error;
+      if (!(error instanceof ApiError) || error.status !== 401 || generation !== epoch
+        || (error.code && error.code !== "invalid_token")) throw error;
       if (tried === access) await refresh();
-      return fetchApi<T>(path, init, access);
+      return fetchApi<T>(path, init, access, decode);
     }
+  }
+
+  function forget() {
+    epoch++;
+    access = "";
+    authenticated = false;
   }
 
   return {
     request,
+    forget,
     async restore() {
       try {
         return await request<User>("/auth/me");
@@ -112,6 +129,7 @@ export function createRepositoryApi() {
       });
       epoch++;
       access = result.access_token;
+      authenticated = true;
       return request<User>("/auth/me");
     },
     async logout() {
@@ -119,8 +137,7 @@ export function createRepositoryApi() {
       try {
         await refreshing?.catch(() => undefined);
         await fetchApi("/auth/logout", { method: "POST" });
-        epoch++;
-        access = "";
+        forget();
       } finally {
         loggingOut = false;
       }

@@ -35,11 +35,21 @@ smartcv-ai/
 └── README.md           # Gambaran proyek dan struktur workspace
 ```
 
+## Workspace frontend
+
+[Dashboard lokal](http://localhost:3000/dashboard) menampilkan CV terbaru, statistik dari API, dan tindakan utama. Sidebar menghubungkan dashboard, daftar CV, repository, profil, pengaturan akun, dan bantuan. Lihat [panduan frontend dan UX](docs/FRONTEND_UI_UX.md) untuk alur navigasi dan verifikasi.
+
 ## Flexible CV Builder
 
 Dashboard [Your CVs](http://localhost:3000/dashboard/cvs) memungkinkan pengguna membuat, menyesuaikan, menggandakan, dan mengarsipkan CV. Editor mendukung 10 jenis CV, lima template, dan preview HTML/CSS dalam bahasa Indonesia atau Inggris. Pengguna memilih setiap section dan entri. Konten yang dipilih disimpan sebagai snapshot per CV dan dapat diperbarui dari repository setelah pengguna mengonfirmasi.
 
 Lihat [panduan Flexible CV Builder](docs/FLEXIBLE_CV_BUILDER.md) untuk menjalankan fitur secara lokal, memeriksa skema PostgreSQL pada revisi `0004_cv_builder`, dan menjalankan pengujian.
+
+## Ekspor PDF
+
+Dari editor CV, pilih **Download PDF** untuk mengekspor revisi tersimpan ke format A4 atau Letter. Preview dan PDF memakai renderer HTML yang sama. Pengaturan ekspor meliputi margin, penomoran, header yang didukung template, dan pencetakan latar.
+
+Lihat [panduan ekspor PDF](docs/PDF_EXPORT.md) untuk instalasi Chromium di cache pengguna Windows, opsi API, dan cara menjalankan pengujian.
 
 ## Dataset dan konfigurasi lokal
 

@@ -4,8 +4,9 @@ import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { Database, LockKeyhole } from "lucide-react";
+import { FileText } from "lucide-react";
 import { message, type RepositoryApi, type User } from "./repository-api";
+import { ActionButton, PasswordInput } from "../workspace-ui";
 
 const formSchema = z.object({
   email: z.email("Enter a valid email."),
@@ -14,29 +15,23 @@ const formSchema = z.object({
 });
 type LoginValues = z.infer<typeof formSchema>;
 
-export default function RepositoryLogin({ api, onLogin, workspace, description }: {
-  api: RepositoryApi; onLogin: (user: User) => void; workspace?: string; description?: string;
-}) {
+export default function RepositoryLogin({ api, onLogin }: { api: RepositoryApi; onLogin: (user: User) => void }) {
   const [registering, setRegistering] = useState(false);
   const [error, setError] = useState("");
   const form = useForm<LoginValues>({
     resolver: zodResolver(formSchema), defaultValues: { email: "", password: "", full_name: "" },
   });
   const { errors, isSubmitting } = form.formState;
-
-  return <div className="repo-login-layout">
-    <div className="repo-login-story">
-      <span className="repo-hero-icon"><Database size={29} /></span>
-      <h1>{workspace ?? <>Personal Data<br className="repo-title-break"/> Repository</>}</h1>
-      <p>{description ?? "Store your experience, projects, and skills in one place. Use the entries you choose when you build a CV."}</p>
+  return <div className="ws-auth-card">
+    <div className="ws-auth-story">
+      <span className="ws-brand"><span className="ws-brand-icon"><FileText size={19} aria-hidden="true" /></span><span>SmartCV <b>AI</b></span></span>
+      <div><h1>Your experience, ready for the next role</h1><p>Keep your professional information together, tailor individual CVs, and export the layout you choose.</p></div>
+      <div className="ws-paper-art" aria-hidden="true"><span /><span><FileText /><i /><i /><i /></span></div>
     </div>
-    <div className="repo-login-card">
-      <span className="repo-login-icon"><LockKeyhole size={24}/></span>
+    <div className="ws-auth-form">
       <h2>{registering ? "Create your account" : "Sign in"}</h2>
-      <p>{workspace
-        ? registering ? "Create your SmartCV AI account." : "Sign in to access your saved CVs."
-        : registering ? "Set up access to your private repository." : "Sign in to access your private repository."}</p>
-      <form noValidate onSubmit={form.handleSubmit(async (values) => {
+      <p>{registering ? "Set up your private SmartCV AI workspace." : "Open your private SmartCV AI workspace."}</p>
+      <form className="cv-form" noValidate onSubmit={form.handleSubmit(async (values) => {
         setError("");
         if (registering && !values.full_name) {
           form.setError("full_name", { message: "Enter your name." });
@@ -48,21 +43,17 @@ export default function RepositoryLogin({ api, onLogin, workspace, description }
         }
         try { onLogin(await api.login(values, registering)); } catch (err) { setError(message(err)); }
       })}>
-        {registering && <div className="repo-field"><label htmlFor="repo-name">Full name</label>
-          <input id="repo-name" autoComplete="name" {...form.register("full_name")}/>
-          {errors.full_name && <span role="alert" className="repo-inline-error">{errors.full_name.message}</span>}</div>}
-        <div className="repo-field"><label htmlFor="repo-email">Email</label>
-          <input id="repo-email" type="email" autoComplete="email" {...form.register("email")}/>
-          {errors.email && <span role="alert" className="repo-inline-error">{errors.email.message}</span>}</div>
-        <div className="repo-field"><label htmlFor="repo-password">Password</label>
-          <input id="repo-password" type="password" autoComplete={registering ? "new-password" : "current-password"} {...form.register("password")}/>
-          {errors.password && <span role="alert" className="repo-inline-error">{errors.password.message}</span>}</div>
-        {error && <p role="alert" className="repo-inline-error">{error}</p>}
-        <button type="submit" className="repo-button repo-primary repo-full" disabled={isSubmitting}>
-          {isSubmitting ? "Please wait…" : registering ? "Create account" : "Sign in"}
-        </button>
+        {registering && <div className="cv-field"><label htmlFor="repo-name">Full name</label>
+          <input id="repo-name" autoComplete="name" aria-invalid={Boolean(errors.full_name)} aria-describedby={errors.full_name ? "repo-name-error" : undefined} {...form.register("full_name")}/>
+          {errors.full_name && <span id="repo-name-error" role="alert" className="cv-error">{errors.full_name.message}</span>}</div>}
+        <div className="cv-field"><label htmlFor="repo-email">Email</label>
+          <input id="repo-email" type="email" autoComplete="email" aria-invalid={Boolean(errors.email)} aria-describedby={errors.email ? "repo-email-error" : undefined} {...form.register("email")}/>
+          {errors.email && <span id="repo-email-error" role="alert" className="cv-error">{errors.email.message}</span>}</div>
+        <PasswordInput id="repo-password" label="Password" autoComplete={registering ? "new-password" : "current-password"} error={errors.password?.message} {...form.register("password")} />
+        {error && <p role="alert" className="cv-error">{error}</p>}
+        <ActionButton type="submit" disabled={isSubmitting}>{isSubmitting ? "Please wait…" : registering ? "Create account" : "Sign in"}</ActionButton>
       </form>
-      <div className="repo-login-switch">{registering ? "Already have an account?" : "New to SmartCV AI?"}
+      <div className="ws-auth-switch">{registering ? "Already have an account?" : "New to SmartCV AI?"}
         <button type="button" disabled={isSubmitting} onClick={() => {
           setError(""); form.clearErrors(); form.resetField("password"); setRegistering(!registering);
         }}>{registering ? "Sign in" : "Create account"}</button>

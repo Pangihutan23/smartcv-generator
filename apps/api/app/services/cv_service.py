@@ -73,25 +73,28 @@ def child(db, table, cv, child_id):
     return dict(row)
 
 
-def children(db, table, cv, section_id=None):
+def children(db, table, cv, section_id=None, *, section_ids=None):
     statement = select(table).where(*owned(table, cv["user_id"], cv["id"]))
     if section_id is not None:
         statement = statement.where(table.c.section_id == section_id)
+    if section_ids is not None:
+        statement = statement.where(table.c.section_id.in_(section_ids))
     return [dict(row) for row in db.execute(statement.order_by(table.c.display_order)).mappings()]
 
 
 def detail(db, cv, *, visible_only=False):
+    results = children(db, sections, cv)
+    if visible_only:
+        results = [section for section in results if section["is_visible"]]
     grouped = defaultdict(list)
-    for item in children(db, items, cv):
-        item.pop("user_id")
-        grouped[item["section_id"]].append(item)
-    results = []
-    for section in children(db, sections, cv):
-        if visible_only and not section["is_visible"]:
-            continue
+    if results:
+        visible_ids = [section["id"] for section in results] if visible_only else None
+        for item in children(db, items, cv, section_ids=visible_ids):
+            item.pop("user_id")
+            grouped[item["section_id"]].append(item)
+    for section in results:
         section.pop("user_id")
         section["items"] = grouped[section["id"]]
-        results.append(section)
     personal_visible = any(section["section_type"] == "personal" for section in results)
     return {
         **cv,

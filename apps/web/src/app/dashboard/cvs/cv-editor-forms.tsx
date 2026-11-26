@@ -6,7 +6,7 @@ import { useForm, useWatch, type FieldValues, type UseFormReturn } from "react-h
 import { z } from "zod";
 import { message } from "../repository/repository-api";
 import { Modal } from "../repository/repository-ui";
-import { personalFields, type CV, type Catalog, type Item, type Mutation, type Personal, type PersonalKey, type Section, type TextContent } from "./cv-api";
+import { personalFields, type CV, type CVApi, type Catalog, type Item, type Mutation, type Personal, type PersonalKey, type Section, type TextContent } from "./cv-api";
 import { MetadataFields, metadataPayload, metadataSchema, metadataValues, type MetadataForm, TemplateChoices } from "./cv-dashboard";
 import { CVPreview } from "./cv-preview";
 
@@ -192,14 +192,14 @@ export function OverrideDialog({ item, save, onClose, onDirty }: DraftProps & { 
   </form></Modal>;
 }
 
-export function TemplatesDialog({ cv, catalog, save, close }: { cv: CV; catalog: Catalog; save: Save; close: () => void }) {
+export function TemplatesDialog({ api, cv, catalog, save, close }: { api: CVApi; cv: CV; catalog: Catalog; save: Save; close: () => void }) {
   const [template, setTemplate] = useState(cv.template);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
   const different = cv.template.key !== template.key || cv.template.version !== template.version;
   return <Modal title="Choose a template" onClose={() => { if (!busy) close(); }}>
     <TemplateChoices templates={catalog.templates} selected={template} onSelect={setTemplate} />
-    <CVPreview cv={{ ...cv, template }} zoom={65} />
+    <CVPreview api={api} cv={cv} template={template} zoom={65} />
     {failure && <p role="alert" className="cv-error">{failure}</p>}
     <div className="cv-actions"><button className="cv-btn" disabled={busy} onClick={close}>Cancel</button>
       <button className="cv-btn cv-primary" disabled={!different || busy} onClick={async () => {

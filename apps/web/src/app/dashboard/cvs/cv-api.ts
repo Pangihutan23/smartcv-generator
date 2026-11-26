@@ -8,10 +8,16 @@ export type Template = {
   key: string; version: number; name: string; description: string; visual_style: string;
   layout: { columns: number; header_align: "left" | "center"; page_width_mm: number; page_height_mm: number };
   typography: { heading_font: string; body_font: string; body_size: number; line_height: number };
-  spacing: { section_gap: number; page_padding: number };
+  spacing: { section_gap: number; item_gap: number; page_padding: number };
+  print: { margins_mm: Margins; supports_header: boolean; supports_page_numbers: boolean };
   palette: { ink: string; muted: string; accent: string; rule: string; paper: string };
   section_layout: string; supported_section_types: SectionType[];
   preview: { header_align: string; columns: number; section_layout: string };
+};
+export type Margins = { top: number; right: number; bottom: number; left: number };
+export type ExportOptions = {
+  page_size: "A4" | "Letter"; include_page_numbers: boolean; print_background: boolean;
+  include_header: boolean; margins?: Margins;
 };
 export type Catalog = {
   templates: Template[];
@@ -61,6 +67,19 @@ export function cvApi(api: RepositoryApi) {
     list: (status: Status | undefined, search: string, signal?: AbortSignal) =>
       api.request<CVRow[]>("/cvs" + queryString({ status, search }), { signal }),
     get: (id: string, signal?: AbortSignal) => api.request<CV>("/cvs/" + id, { signal }),
+    html: (id: string, expected_revision: number, template?: Template, signal?: AbortSignal) =>
+      api.request("/cvs/" + id + "/render/html" + queryString({
+        expected_revision, template_key: template?.key, template_version: template?.version,
+      }), { signal, headers: { Accept: "text/html" } }, (response) => response.text()),
+    exportPDF: (id: string, expected_revision: number, options: ExportOptions) =>
+      api.request("/cvs/" + id + "/export/pdf", {
+        ...json("POST", { ...options, expected_revision }), headers: { Accept: "application/pdf" },
+      }, async (response) => {
+        if (!response.headers.get("Content-Type")?.startsWith("application/pdf")) {
+          throw new ApiError(502, "The server returned an invalid PDF response.");
+        }
+        return { blob: await response.blob(), disposition: response.headers.get("Content-Disposition") };
+      }),
     create: (data: CVMeta & { use_account_details: boolean }) => api.request<CV>("/cvs", json("POST", data)),
     mutate: <T = CV>(id: string, expected_revision: number, action: Mutation) => {
       const path = "/cvs/" + id + (action.path ?? "");

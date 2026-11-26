@@ -88,7 +88,14 @@ def template(
             "body_size": 13,
             "line_height": 1.5,
         },
-        "spacing": {"section_gap": gap, "page_padding": padding},
+        "spacing": {"section_gap": gap, "item_gap": 9, "page_padding": padding},
+        "print": {
+            "margins_mm": dict.fromkeys(
+                ("top", "right", "bottom", "left"), round(padding / 3.2) + 3
+            ),
+            "supports_header": section_layout != "plain",
+            "supports_page_numbers": True,
+        },
         "palette": dict(zip(("ink", "muted", "accent", "rule", "paper"), colors, strict=True)),
         "section_layout": section_layout,
         "supported_section_types": SECTION_TYPES,

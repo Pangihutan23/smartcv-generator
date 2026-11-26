@@ -54,7 +54,7 @@ Foreign key komposit mengikat setiap section ke pasangan pemilik–CV dan setiap
 - Snapshot menyimpan judul, subjudul, teks, field terstruktur, dan nama skill yang terkait jika tersedia. API menyusun snapshot dari sumber yang diotorisasi. Display override menyimpan perubahan presentasi secara terpisah dan dapat menyembunyikan field tertentu. Menghapus item dari CV hanya menghapus item tersebut.
 - Perintah **Refresh from Repository** membandingkan snapshot lama dengan sumber terbaru. Konfirmasi mengirim digest SHA-256 dari versi pembanding dan revisi CV. Apabila sumber berubah selama proses konfirmasi, pengguna harus meminta perbandingan ulang. Jika sumber sudah hilang, API mengembalikan status `missing` dan snapshot tetap tampil.
 - Duplikasi menyalin metadata, informasi pribadi, template, section, item, urutan, visibilitas dan override ke CV draf baru dengan UUID baru pada seluruh hierarki. Arsip dapat dikembalikan menjadi draf. Penghapusan permanen memerlukan konfirmasi.
-- Renderer HTML/CSS memakai dokumen yang sudah diterima dari API. Preview menyaring section tersembunyi, menerapkan override, dan hanya memakai snapshot yang ada di CV. Pemilihan template mengubah presentasi dokumen. Zoom tersedia di panel preview.
+- Editor mengambil HTML untuk revisi tersimpan. Preview dan PDF memakai renderer bersama yang menyaring section kosong dan tersembunyi, menerapkan override, serta menampilkan snapshot CV. Pemilihan template mengubah presentasi dokumen. Zoom tersedia di panel preview.
 
 ## API v1
 
@@ -101,7 +101,7 @@ npm.cmd run typecheck
 npm.cmd run build
 ```
 
-## Integrasi PDF pada tahap berikutnya
+## Ekspor PDF
 
-Renderer PDF dapat memakai kontrak preview, snapshot, urutan section, dan pasangan key–versi yang sama. Preview saat ini menggunakan proporsi halaman A4 pada HTML/CSS. Paginasi, pengukuran overflow per halaman, dan ekspor ditangani pada tahap PDF.
+Setelah perubahan tersimpan, tombol **Download PDF** membuka pilihan ukuran kertas dan pengaturan cetak. [Panduan PDF](PDF_EXPORT.md) menjelaskan renderer bersama, proses ekspor, dan pengujian.
 

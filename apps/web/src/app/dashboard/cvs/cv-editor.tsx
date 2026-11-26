@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft, Eye, EyeOff, FileText, LayoutTemplate, ListPlus, Pencil, Plus, RefreshCw, Settings2, Trash2, UserRound,
+  ArrowLeft, Download, Eye, EyeOff, FileText, LayoutTemplate, ListPlus, Pencil, Plus, RefreshCw, Settings2, Trash2, UserRound,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, message } from "../repository/repository-api";
@@ -11,12 +11,13 @@ import { EmptyState, ErrorState, LoadingState, Modal } from "../repository/repos
 import type { Catalog, Comparison, CV, CVApi, Item, Mutation, RefreshResult, Section } from "./cv-api";
 import { ContentPicker } from "./cv-content-picker";
 import { ManualDialog, OverrideDialog, PersonalDialog, RenameDialog, SettingsDialog, TemplatesDialog } from "./cv-editor-forms";
+import { ExportDialog } from "./cv-export-dialog";
 import { CVPreview, SnapshotBlock } from "./cv-preview";
 import { confirmNavigation, useCatalog, useCVSession } from "./cv-session";
 import { SortableList } from "./cv-sortable";
 
 type Dialog =
-  | { kind: "settings" | "personal" | "templates" | "section" }
+  | { kind: "settings" | "personal" | "templates" | "section" | "export" }
   | { kind: "rename" | "picker"; section: Section }
   | { kind: "manual"; section: Section; item?: Item }
   | { kind: "override" | "refresh"; item: Item }
@@ -29,8 +30,14 @@ export default function CVEditor({ id }: { id: string }) {
     queryKey: ["cv", id], queryFn: ({ signal }) => api.get(id, signal),
     staleTime: Infinity, refetchOnWindowFocus: false,
   });
+  if (document.isError && document.error instanceof ApiError && [404, 422].includes(document.error.status)) {
+    return <main className="ws-page"><h1 className="ws-editor-missing">CV not found</h1>
+      <EmptyState title="This CV is unavailable" description="Return to My CVs to open one of your saved documents." />
+      <Link className="cv-btn" href="/dashboard/cvs">Return to My CVs</Link>
+    </main>;
+  }
   if (document.isError || catalog.isError) {
-    return <main className="cv-dashboard"><Link className="cv-btn" href="/dashboard/cvs"><ArrowLeft size={16} />Your CVs</Link>
+    return <main className="ws-page"><Link className="cv-btn" href="/dashboard/cvs"><ArrowLeft size={16} />Your CVs</Link>
       <ErrorState text={message(document.error ?? catalog.error)} retry={() => { void document.refetch(); void catalog.refetch(); }} />
     </main>;
   }
@@ -43,6 +50,7 @@ function Editor({ cv, catalog, api, setUnsaved, reload }: {
   cv: CV; catalog: Catalog; api: CVApi; setUnsaved: (value: boolean) => void; reload: () => Promise<void>;
 }) {
   const client = useQueryClient();
+  const { notify } = useCVSession();
   const [selected, setSelected] = useState<string>();
   const [tab, setTab] = useState<"sections" | "content" | "preview">("sections");
   const [zoom, setZoom] = useState(90);
@@ -71,21 +79,7 @@ function Editor({ cv, catalog, api, setUnsaved, reload }: {
   useEffect(() => {
     currentRevision.current = cv.revision;
   }, [cv.revision]);
-  useEffect(() => {
-    if (!unsaved) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
-    const history = (event: Event) => {
-      const navigation = event as Event & { navigationType?: string; destination?: { sameDocument: boolean } };
-      if (navigation.navigationType === "traverse" && navigation.destination?.sameDocument && !confirmNavigation()) event.preventDefault();
-    };
-    window.addEventListener("beforeunload", warn);
-    const navigation = (window as Window & { navigation?: EventTarget }).navigation;
-    navigation?.addEventListener("navigate", history);
-    return () => {
-      window.removeEventListener("beforeunload", warn);
-      navigation?.removeEventListener("navigate", history);
-    };
-  }, [unsaved]);
+
 
   async function save(action: Mutation, success = "Saved") {
     if (lock.current) throw new Error("Wait for the current save to finish.");
@@ -98,6 +92,7 @@ function Editor({ cv, catalog, api, setUnsaved, reload }: {
       client.setQueryData(["cv", cv.id], updated);
       void client.invalidateQueries({ queryKey: ["cvs"] });
       setNotice(success);
+      if (!["Saved", "Sections reordered.", "Items reordered."].includes(success)) notify("CV updated.");
       return updated;
     } catch (error) {
       setFailure({ text: message(error), conflict: error instanceof ApiError && error.code === "cv_conflict" });
@@ -132,7 +127,14 @@ function Editor({ cv, catalog, api, setUnsaved, reload }: {
         onNavigate={(event) => { if (unsaved && !confirmNavigation()) event.preventDefault(); }}><ArrowLeft size={19} /></Link>
         <div><h1>{cv.title}</h1><p>{catalog.cv_types[cv.cv_type]} · {cv.template.name}</p></div>
       </div>
-      <span className="cv-save-status" role="status">{mutation.isPending ? "Saving…" : failure ? "Save failed" : notice}</span>
+      <div className="cv-editor-actions">
+        <span className="cv-save-status" data-tone={failure ? "error" : notice ? "success" : undefined} role="status">
+          {mutation.isPending ? "Saving…" : failure?.conflict ? "Conflict detected" : failure ? "Save failed" : dirty ? "Unsaved changes" : notice}
+        </span>
+        <button className="cv-btn cv-primary" disabled={unsaved} onClick={() => setDialog({ kind: "export" })}>
+          <Download size={17} />Download PDF
+        </button>
+      </div>
     </div>
     {failure && <div className="cv-editor-error" role="alert">
       <span>{failure.text}</span>{failure.conflict && <button className="cv-btn" disabled={busy} onClick={() => void reloadEditor()}>Reload latest CV</button>}
@@ -207,12 +209,15 @@ function Editor({ cv, catalog, api, setUnsaved, reload }: {
             {[50, 75, 90, 100, 125, 150].map((size) => <option key={size} value={size}>{size}%</option>)}
           </select></label>
         </div>
-        <CVPreview cv={cv} zoom={zoom} />
+        <p className="ws-paper-size">A4 · {cv.template.layout.page_width_mm} × {cv.template.layout.page_height_mm} mm</p>
+        <CVPreview api={api} cv={cv} zoom={zoom} onConflict={() => void reloadEditor()} />
       </aside>
     </div>
     {dialog?.kind === "settings" && <SettingsDialog cv={cv} catalog={catalog} {...draftProps} />}
     {dialog?.kind === "personal" && <PersonalDialog details={cv.personal_details_snapshot} {...draftProps} />}
-    {dialog?.kind === "templates" && <TemplatesDialog cv={cv} catalog={catalog} save={save} close={close} />}
+    {dialog?.kind === "templates" && <TemplatesDialog api={api} cv={cv} catalog={catalog} save={save} close={close} />}
+    {dialog?.kind === "export" && <ExportDialog api={api} cvId={cv.id} template={cv.template} onClose={close} notify={notify}
+      confirmedRevision={() => unsaved || lock.current ? undefined : currentRevision.current} />}
     {dialog?.kind === "section" && <AddSectionDialog cv={cv} catalog={catalog} close={close} onAdd={async (data) => {
       const updated = await save({ method: "POST", path: "/sections", data }, "Section added.");
       const added = updated.sections.find((entry) => !cv.sections.some((prior) => prior.id === entry.id));

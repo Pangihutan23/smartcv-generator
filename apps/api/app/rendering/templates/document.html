@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="{{ document.language }}" data-print-background="{{ 'true' if print_background else 'false' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="{{ csp }}">
+  <title>{{ document.title }}</title>
+  <style>
+    {{ css | safe }}
+    @page {
+      size: {{ width }}mm {{ height }}mm;
+      margin: {{ margins.top }}mm {{ margins.right }}mm {{ margins.bottom }}mm {{ margins.left }}mm;
+    }
+    :root {
+      --width: {{ width }}mm;
+      --height: {{ height }}mm;
+      --margin-top: {{ margins.top }}mm;
+      --margin-right: {{ margins.right }}mm;
+      --margin-bottom: {{ margins.bottom }}mm;
+      --margin-left: {{ margins.left }}mm;
+      --columns: {{ template.layout.columns }};
+      --align: {{ template.layout.header_align }};
+      --heading: "{{ template.typography.heading_font }}";
+      --body: "{{ template.typography.body_font }}";
+      --font-size: {{ template.typography.body_size }}px;
+      --leading: {{ template.typography.line_height }};
+      --section-gap: {{ template.spacing.section_gap }}px;
+      --item-gap: {{ template.spacing.item_gap }}px;
+      --ink: {{ template.palette.ink }};
+      --muted: {{ template.palette.muted }};
+      --accent: {{ template.palette.accent }};
+      --rule: {{ template.palette.rule }};
+      --paper: {{ template.palette.paper }};
+    }
+  </style>
+</head>
+<body>
+{% macro value(entry) -%}
+  {%- if entry.link -%}
+    <a href="{{ entry.link }}" target="_blank" rel="noopener noreferrer">{{ entry.text }}</a>
+  {%- else -%}
+    {{ entry.text }}
+  {%- endif -%}
+{%- endmacro %}
+<main class="paper" data-template="{{ document.template_key }}" data-version="{{ document.template_version }}" data-style="{{ template.section_layout }}">
+  {% if not document.sections %}
+  <p class="empty">{{ empty_hint }}</p>
+  {% endif %}
+  <div class="sections">
+  {% for section in document.sections %}
+    <section data-type="{{ section.kind }}">
+      <h2>{{ section.title }}</h2>
+      {% if section.kind == "personal" %}
+      <div class="identity">
+        {% if document.author %}<p class="name">{{ document.author }}</p>{% endif %}
+        {% if document.professional_title %}<p class="role">{{ document.professional_title }}</p>{% endif %}
+        {% if section.personal %}
+        <ul class="contact">
+          {% for field in section.personal %}
+            <li aria-label="{{ field.label }}">{{ value(field.values[0]) }}</li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </div>
+      {% endif %}
+      {% for item in section.items %}
+      <article class="item">
+        {% if item.title %}<h3>{{ item.title }}</h3>{% endif %}
+        {% if item.subtitle %}<p class="subtitle">{{ item.subtitle }}</p>{% endif %}
+        {% if item.text %}<p class="prose">{{ item.text }}</p>{% endif %}
+        {% if item.fields %}
+        <dl class="fields">
+          {% for field in item.fields %}
+          <div>
+            <dt>{{ field.label }}</dt>
+            <dd>
+            {% if field.is_list %}
+              <ul>{% for entry in field.values %}<li>{{ value(entry) }}</li>{% endfor %}</ul>
+            {% else %}
+              {% for entry in field.values %}{{ value(entry) }}{% endfor %}
+            {% endif %}
+            </dd>
+          </div>
+          {% endfor %}
+        </dl>
+        {% endif %}
+      </article>
+      {% endfor %}
+    </section>
+  {% endfor %}
+  </div>
+</main>
+</body>
+</html>

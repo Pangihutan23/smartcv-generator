@@ -1,10 +1,9 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import {
-  Award, BookOpen, BriefcaseBusiness, Code2, Database, FileText, FolderKanban,
-  GraduationCap, HandHeart, Languages, Layers3, LayoutGrid, ListFilter, Menu,
+  Award, BookOpen, BriefcaseBusiness, Code2, FileText, FolderKanban,
+  GraduationCap, HandHeart, Languages, Layers3, ListFilter,
   Plus, Search, SlidersHorizontal, Users, X, Building2, CalendarDays, ChevronLeft, ChevronRight,
 } from "lucide-react";
 import type { Category, Entry, IndexEntry } from "./repository-api";
@@ -21,42 +20,11 @@ export function CategoryIcon({ path, size = 21 }: { path: string; size?: number 
   return <Icon size={size} strokeWidth={1.75} aria-hidden="true" />;
 }
 
-export function RepositorySidebar({ categories, selected, onSelect, open, onClose, signedIn }: {
-  categories: Category[]; selected: string | null; onSelect: (path: string | null) => void;
-  open: boolean; onClose: () => void; signedIn: boolean;
-}) {
-  return <aside className={"repo-sidebar" + (open ? " repo-sidebar-open" : "")}>
-    <div className="repo-brand"><span className="repo-brand-mark"><Layers3 size={22} /></span><strong>SmartCV <i>AI</i></strong>
-      <button className="repo-icon-button repo-mobile-close" onClick={onClose} aria-label="Close navigation"><X size={19} /></button>
-    </div>
-    <div className="repo-sidebar-label">Workspace</div>
-    {signedIn ? <nav aria-label="Repository categories">
-      <button className={"repo-nav-item" + (selected === null ? " is-active" : "")}
-        aria-current={selected === null ? "page" : undefined} onClick={() => onSelect(null)}>
-        <LayoutGrid size={17} />Overview
-      </button>
-      {categories.map((category) => <button key={category.path}
-        className={"repo-nav-item" + (selected === category.path ? " is-active" : "")}
-        aria-current={selected === category.path ? "page" : undefined}
-        onClick={() => onSelect(category.path)}>
-        <CategoryIcon path={category.path} size={17} />{category.label}
-      </button>)}
-    </nav> : <div className="repo-nav-item is-active"><Database size={17}/>Personal repository</div>}
-  </aside>;
-}
 
-export function RepositoryHeader({ user, onLogout, onMenu }: { user?: string; onLogout?: () => void; onMenu: () => void }) {
-  return <header className="repo-topbar">
-    <button className="repo-icon-button repo-mobile-menu" onClick={onMenu} aria-label="Open navigation"><Menu size={22}/></button>
-    <div className="repo-breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><strong>Repository</strong></div>
-    {user && <div className="repo-user"><span className="repo-avatar">{user.trim().split(/\s+/).slice(0, 2).map((s) => s[0]).join("").toUpperCase()}</span>
-      <span className="repo-user-name">{user}</span><Link className="repo-button repo-subtle" href="/dashboard/cvs">Your CVs</Link><button className="repo-button repo-subtle" onClick={onLogout}>Sign out</button></div>}
-  </header>;
-}
 
 export function SearchBar({ value, onChange, placeholder }: { value: string; onChange: (value: string) => void; placeholder: string }) {
   return <div className="repo-search"><Search size={19} aria-hidden="true" />
-    <input type="search" aria-label="Search entries" placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
+    <input type="search" maxLength={255} aria-label="Search entries" placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
   </div>;
 }
 
@@ -92,10 +60,13 @@ export function displayOption(value: string) {
 }
 
 export function CategoryCard({ category, count, onOpen }: { category: Category; count?: number; onOpen: () => void }) {
-  return <button className="repo-category-card" onClick={onOpen}>
+  const countId = useId();
+  return <button className="repo-category-card" type="button" aria-label={category.label}
+    aria-describedby={count === undefined ? undefined : countId} onClick={onOpen}>
     <span className="repo-category-icon" data-category={category.path}><CategoryIcon path={category.path}/></span>
-    <span><strong>{category.label}</strong><small>{count === undefined ? "—" : count === 1 ? "1 entry" : count + " entries"}</small></span>
-    {count !== undefined && <span className="repo-count">{count}</span>}
+    <strong>{category.label}</strong>
+    {count !== undefined && <><span className="repo-count" aria-hidden="true">{count}</span>
+      <span id={countId} className="sr-only">{count === 1 ? "1 entry" : count + " entries"}</span></>}
   </button>;
 }
 
@@ -127,10 +98,10 @@ export function LoadingState({ label = "Loading repository…" }: { label?: stri
   return <div className="repo-state" role="status"><span className="repo-spinner" aria-hidden="true"/>{label}</div>;
 }
 
-export function EmptyState({ title, description, onAdd }: { title: string; description: string; onAdd?: () => void }) {
+export function EmptyState({ title, description, onAdd, actionLabel = "Add entry" }: { title: string; description: string; onAdd?: () => void; actionLabel?: string }) {
   return <div className="repo-state repo-empty"><span className="repo-empty-mark"><FolderKanban size={25}/></span>
     <strong>{title}</strong><p>{description}</p>
-    {onAdd && <button className="repo-button repo-primary" onClick={onAdd}><Plus size={17}/>Add entry</button>}
+    {onAdd && <button className="repo-button repo-primary" onClick={onAdd}><Plus size={17}/>{actionLabel}</button>}
   </div>;
 }
 
@@ -139,14 +110,18 @@ export function ErrorState({ text, retry }: { text: string; retry?: () => void }
     {retry && <button className="repo-button" onClick={retry}>Try again</button>}</div>;
 }
 
-export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+export function Modal({ title, children, onClose, className }: { title: string; children: ReactNode; onClose: () => void; className?: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const node = dialog.current;
+    const trigger = document.activeElement;
     if (node && !node.open) node.showModal();
-    return () => { if (node?.open) node.close(); };
+    return () => {
+      if (node?.open) node.close();
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
+    };
   }, []);
-  return <dialog ref={dialog} className="repo-dialog" aria-label={title}
+  return <dialog ref={dialog} className={"repo-dialog" + (className ? " " + className : "")} aria-label={title}
     onCancel={(event) => { event.preventDefault(); onClose(); }}>
     <div className="repo-dialog-heading"><h2>{title}</h2><button className="repo-icon-button" aria-label="Close dialog" onClick={onClose}><X size={21}/></button></div>
     {children}
