@@ -190,7 +190,8 @@ def list_items(db: Session, user_id: UUID, category: Category, opts: ListOptions
 
 
 def save_item(
-    db: Session, user_id: UUID, category: Category, payload: BaseModel, item_id: UUID | None = None
+    db: Session, user_id: UUID, category: Category, payload: BaseModel, item_id: UUID | None = None,
+    *, commit: bool = True,
 ) -> dict:
     table = tables[category.path]
     current = get_item(db, user_id, category, item_id, lock=True) if item_id is not None else {}
@@ -254,10 +255,12 @@ def save_item(
                     ],
                 )
         row = get_item(db, user_id, category, item_id)
-        db.commit()
+        if commit:
+            db.commit()
         return row
     except IntegrityError:
-        db.rollback()
+        if commit:
+            db.rollback()
         raise EntryConflict from None
 
 

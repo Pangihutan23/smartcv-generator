@@ -112,3 +112,19 @@ items = Table(
         name="valid_source",
     ),
 )
+
+history = Table(
+    "cv_assistant_history",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("user_id", Uuid, nullable=False),
+    Column("cv_id", Uuid, nullable=False, index=True),
+    Column("section_id", Uuid, nullable=False),
+    Column("item_id", Uuid, nullable=False),
+    Column("revision", Integer, nullable=False),
+    Column("before", JSONB(none_as_null=True)),
+    Column("after", JSONB, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("restored_at", DateTime(timezone=True)),
+    ForeignKeyConstraint(["user_id", "cv_id"], ["cvs.user_id", "cvs.id"], ondelete="CASCADE"),
+)

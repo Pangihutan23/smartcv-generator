@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+from anyio import CapacityLimiter
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -12,6 +13,7 @@ from app.core.logging import configure_logging, logger
 from app.core.security import dummy_password_hash
 from app.db.session import create_db_engine, create_session_factory
 from app.schemas.health import AppInfo, HealthResponse
+from app.services.assistant_state import AssistantState
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -25,6 +27,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         url = settings.database_connection_url
         engine = create_db_engine(url) if url is not None else None
         application.state.SessionLocal = create_session_factory(engine) if engine else None
+        application.state.assistant_state = AssistantState()
+        application.state.assistant_slots = CapacityLimiter(2)
         logger.info(
             "API startup env=%s database_configured=%s", settings.app_env, engine is not None
         )

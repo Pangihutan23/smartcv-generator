@@ -1,0 +1,36 @@
+
+dataset_manifest: datasets/metadata/dataset_manifest.json
+output: models/baseline_matching
+designated_seed: 42
+batch_size: 32
+bootstrap_samples: 2000
+required_weight: 0.80
+optional_weight: 0.20
+rrf_k: 60
+selection: recall_at_20_then_mrr_at_20
+field_aware: {ngrams: [1, 2], min_df: 1, max_df: 1.0}
+word_grid:
+  - {ngrams: [1, 1], min_df: 1, max_df: 1.0}
+  - {ngrams: [1, 2], min_df: 1, max_df: 1.0}
+  - {ngrams: [2, 2], min_df: 1, max_df: 1.0}
+char_grid:
+  - {ngrams: [3, 5], min_df: 1, max_df: 1.0}
+  - {ngrams: [2, 4], min_df: 1, max_df: 1.0}
+resume_weights:
+  role: 0.15
+  summary: 0.20
+  skills: 0.25
+  experience_bullets: 0.25
+  education: 0.05
+  seniority: 0.035
+  industry: 0.035
+  years_experience: 0.03
+job_weights:
+  job_title: 0.15
+  description: 0.20
+  must_have_skills: 0.25
+  responsibilities: 0.15
+  requirements: 0.15
+  nice_to_have_skills: 0.05
+  seniority: 0.025
+  industry: 0.025

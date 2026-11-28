@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { DropdownMenu, Tooltip } from "radix-ui";
 import {
   BookOpen, ChevronDown, ChevronRight, Files, FileText, LayoutDashboard, LibraryBig, LogOut, Menu,
-  PanelLeftClose, PanelLeftOpen, Settings2, UserRound,
+  FilePenLine, PanelLeftClose, PanelLeftOpen, ScanText, SearchCheck, Settings2, UserRound,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Modal } from "./repository/repository-ui";
@@ -16,6 +16,9 @@ const groups = [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/dashboard/cvs", label: "My CVs", icon: Files },
     { href: "/dashboard/repository", label: "My Repository", icon: LibraryBig },
+    { href: "/dashboard/ai/resume-parser", label: "Resume Parser", icon: ScanText },
+    { href: "/dashboard/ai/job-matching", label: "Job Matching", icon: SearchCheck },
+    { href: "/dashboard/ai/cv-assistant", label: "CV Assistant", icon: FilePenLine },
   ] },
   { label: "Account", links: [
     { href: "/dashboard/profile", label: "My Profile", icon: UserRound },

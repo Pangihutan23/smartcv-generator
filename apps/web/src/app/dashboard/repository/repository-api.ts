@@ -47,7 +47,8 @@ export function createRepositoryApi(onExpired?: () => void) {
 
   async function fetchApi<T>(path: string, init: RequestInit = {}, token?: string, decode?: (response: Response) => Promise<T>): Promise<T> {
     const headers = new Headers(init.headers);
-    if (init.body) headers.set("Content-Type", "application/json");
+    if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type"))
+      headers.set("Content-Type", "application/json");
     if (token) headers.set("Authorization", "Bearer " + token);
     let response: Response;
     try {

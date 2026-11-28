@@ -51,6 +51,22 @@ Dari editor CV, pilih **Download PDF** untuk mengekspor revisi tersimpan ke form
 
 Lihat [panduan ekspor PDF](docs/PDF_EXPORT.md) untuk instalasi Chromium di cache pengguna Windows, opsi API, dan cara menjalankan pengujian.
 
+## Impor CV lama
+
+Buka [Resume Parser](http://localhost:3000/dashboard/ai/resume-parser) untuk mengekstrak informasi dari PDF atau DOCX. Periksa bukti, edit saran, dan pilih entri yang ingin disimpan ke My Repository. Lihat [panduan Resume Parser](docs/RESUME_PARSING.md).
+
+## Baseline Resume–Job Matching
+
+CLI lokal mengurutkan CV sintetis dengan cakupan skill, TF-IDF, word/character n-gram, dan Reciprocal Rank Fusion. Validasi memilih konfigurasi sebelum evaluasi test. Lihat [panduan baseline](docs/BASELINE_MATCHING.md) dan [hasil eksperimen](docs/BASELINE_EXPERIMENT_RESULTS.md).
+
+## Hybrid AI Job Matching
+
+Buka [Job Matching](http://localhost:3000/dashboard/ai/job-matching) untuk menganalisis satu atau beberapa CV tersimpan. Halaman menampilkan skor semantik, leksikal, skill dan atribut serta kutipan dari CV yang dipilih. Lihat [arsitektur dan API](docs/HYBRID_MATCHING_ARCHITECTURE.md) dan [hasil eksperimen](docs/HYBRID_EXPERIMENT_RESULTS.md).
+
+## Asisten penulisan CV
+
+Pilih CV tersimpan di menu **CV Assistant** untuk membuat ringkasan, menyunting deskripsi, menerjemahkan, meninjau tulisan untuk ATS dan menyesuaikannya dengan lowongan. Gemini memproses cuplikan yang relevan setelah pengguna menyetujui pengiriman. Pengguna meninjau bukti dan mengonfirmasi setiap perubahan sebelum disimpan. Riwayat perubahan memungkinkan pemulihan teks semula. [Buka CV Assistant](http://localhost:3000/dashboard/ai/cv-assistant) · [Arsitektur dan konfigurasi](docs/LLM_ASSISTANT_ARCHITECTURE.md) · [Evaluasi sintetis](docs/LLM_QUALITY_EVALUATION.md).
+
 ## Dataset dan konfigurasi lokal
 
 Ketiga file Parquet asli berada di `D:\Projek CV`. Saat pengolahan dimulai, salinan kerja dapat ditempatkan di `datasets/raw/incoming/`. Isi `datasets/` diabaikan oleh Git.

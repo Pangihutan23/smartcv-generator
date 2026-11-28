@@ -50,7 +50,7 @@ def source_snapshot(db, user_id, category_key, source_id):
     )
 
 
-def add_items(db, document, section, data: ItemCreate):
+def add_items(db, document, section, data: ItemCreate, *, manual_item_id=None):
     category = section["settings"].get("category")
     existing = cv.children(db, items, document, section["id"])
     if section["section_type"] == "personal" or len(existing) + max(len(data.sources), 1) > 200:
@@ -84,7 +84,7 @@ def add_items(db, document, section, data: ItemCreate):
         insert(items),
         [
             {
-                "id": uuid4(),
+                "id": (manual_item_id if data.manual else None) or uuid4(),
                 "cv_id": document["id"],
                 "user_id": document["user_id"],
                 "section_id": section["id"],
@@ -101,11 +101,15 @@ def add_items(db, document, section, data: ItemCreate):
     return cv.finish(db, document)
 
 
-def update_item(db, document, item, data: ItemUpdate):
+def update_item(db, document, item, data: ItemUpdate, *, preserve_omitted=False):
     if data.manual is not None and item["item_type"] == "manual":
         changes = {"content_snapshot": {**data.manual.model_dump(), "fields": []}}
     elif data.display_override is not None and item["item_type"] == "repository":
-        changes = {"display_override": data.display_override.model_dump(exclude_none=True)}
+        changes = {
+            "display_override": data.display_override.model_dump(
+                exclude_none=True, exclude_unset=preserve_omitted
+            )
+        }
     else:
         raise cv.InvalidCV
     cv.update_child(db, items, document, item["id"], **changes)

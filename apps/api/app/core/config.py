@@ -47,6 +47,17 @@ class Settings(BaseSettings):
     cors_origins: list[str] = Field(default_factory=list)
     api_v1_prefix: str = Field(default="/api/v1", pattern=r"^/[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*$")
     log_level: LogLevel = "INFO"
+    resume_upload_mb: int = Field(10, ge=1, le=25)
+    resume_pdf_pages: int = Field(20, ge=1, le=60)
+    resume_archive_mb: int = Field(32, ge=1, le=64)
+    resume_archive_entries: int = Field(400, ge=1, le=1000)
+    resume_timeout_seconds: float = Field(15, ge=0.1, le=60)
+    assistant_timeout_seconds: float = Field(35, ge=2, le=60)
+    llm_existing_config_file: Path | None = Field(default=None, repr=False)
+    llm_provider: str | None = None
+    llm_model: str | None = None
+    llm_base_url: str | None = Field(default=None, repr=False)
+    llm_api_key: SecretStr | None = Field(default=None, repr=False)
 
     @classmethod
     def settings_customise_sources(

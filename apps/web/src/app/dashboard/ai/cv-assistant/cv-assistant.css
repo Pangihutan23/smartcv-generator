@@ -1,0 +1,48 @@
+.ca-page { max-width: 74rem; margin-inline: auto; display: grid; gap: 1.1rem; }
+.ca-layout { display: grid; grid-template-columns: minmax(0, 22rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.ca-panel { border: 1px solid var(--ws-line); border-radius: var(--ws-radius); background: var(--ws-white); padding: clamp(.95rem, 3vw, 1.35rem); min-width: 0; }
+.ca-selector, .ca-document, .ca-actions, .ca-review-heading, .ca-success { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
+.ca-selector .ca-field { flex: 1 1 16rem; }
+.ca-selector p { margin-left: auto; }
+.ca-document { align-items: flex-start; border-bottom: 1px solid var(--ws-line); padding-bottom: .9rem; margin-bottom: .9rem; }
+.ca-document svg { color: var(--ws-brand); flex-shrink: 0; margin-top: .15rem; }
+.ca-document p { font-size: .84rem; color: var(--ws-muted); }
+.ca-form, .ca-field, .ca-review, .ca-history, .ca-proposal { display: grid; gap: .8rem; min-width: 0; }
+.ca-field { gap: .3rem; font-size: .9rem; font-weight: 650; }
+.ca-field input, .ca-field select, .ca-field textarea { border: 1px solid var(--ws-line); border-radius: .55rem; padding: .55rem .65rem; width: 100%; background: white; font-weight: 400; }
+.ca-field textarea { resize: vertical; }
+.ca-field small, .ca-muted { color: var(--ws-muted); font-size: .86rem; font-weight: 400; }
+.ca-facts .ca-field { margin-top: .5rem; }
+.ca-disclosure { background: var(--ws-bg); padding: .75rem; border: 1px solid var(--ws-line); border-radius: .55rem; font-size: .85rem; }
+.ca-disclosure label { display: flex; margin-top: .55rem; gap: .45rem; align-items: start; font-weight: 650; }
+.ca-disclosure input { margin-top: .2rem; accent-color: var(--ws-brand); }
+.ca-review-heading { justify-content: space-between; }
+.ca-empty { min-height: 13rem; display: grid; place-content: center; justify-items: center; gap: .65rem; text-align: center; color: var(--ws-muted); padding: 1rem; background: var(--ws-bg); border-radius: .6rem; }
+.ca-proposal { border-top: 1px solid var(--ws-line); padding-top: .85rem; }
+.ca-page h2 { font-size: 1.12rem; font-weight: 700; }
+.ca-page h3, .ca-comparison h4, .ca-page summary { font-weight: 650; }
+.ca-page summary { cursor: pointer; }
+.ca-page :is(p, li, dt, dd, h2, h3, blockquote), .ca-comparison p { overflow-wrap: anywhere; }
+.ca-comparison, .ca-gaps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; min-width: 0; }
+.ca-comparison section, .ca-gaps div { background: var(--ws-bg); border: 1px solid var(--ws-line); border-radius: .55rem; padding: .65rem; min-width: 0; }
+.ca-comparison section + section { background: var(--ws-accent); }
+.ca-comparison p, .ca-text, .ca-conversation p { white-space: pre-wrap; margin-top: .22rem; }
+.ca-comparison mark { background: #ffedb0; color: #362600; }
+.ca-page ul { list-style: disc; margin-left: 1.1rem; }
+.ca-proposal figure { border-left: 2px solid var(--ws-brand); margin: .5rem 0; padding-left: .6rem; }
+.ca-proposal figcaption { color: var(--ws-muted); font-size: .83rem; }
+.ca-gaps { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: .45rem; }
+.ca-gaps dt { font-size: .85rem; font-weight: 650; }
+.ca-conversation { display: grid; list-style: none; gap: .65rem; }
+.ca-conversation li { background: var(--ws-bg); padding: .75rem; border-radius: .55rem; }
+.ca-conversation li[data-role="user"] { background: var(--ws-accent); }
+.ca-conversation button { margin-top: .4rem; }
+.ca-history > .repo-button { justify-self: start; }
+.ca-history details { border-top: 1px solid var(--ws-line); padding-top: .5rem; }
+.ca-history details > .ca-comparison, .ca-history details > .repo-button { margin-top: .5rem; }
+.ca-preview { max-width: 100%; overflow: auto; }
+.ca-error { color: var(--ws-danger); }
+.ca-success { color: var(--ws-brand); font-weight: 650; }
+.ca-comparison + .ca-muted, .ca-error + .ca-actions { margin-block: .65rem; }
+@media (max-width: 55rem) { .ca-layout { grid-template-columns: minmax(0, 1fr); } .ca-selector p { margin-left: 0; } }
+@media (max-width: 34rem) { .ca-comparison, .ca-gaps { grid-template-columns: minmax(0, 1fr); } }

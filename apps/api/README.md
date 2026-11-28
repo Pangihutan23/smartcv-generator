@@ -28,7 +28,11 @@ Integration test membaca cluster SmartCV AI. Jika `DATABASE_URL` kosong, pytest 
 python -m alembic heads
 ```
 
-Alembic saat ini berada di revisi `0004_cv_builder`. Gunakan `python -m alembic current` untuk melihat revisi yang diterapkan pada database lokal.
+Alembic saat ini berada di revisi `0005_cv_assistant`. Gunakan `python -m alembic current` untuk melihat revisi yang diterapkan pada database lokal.
+
+## Asisten CV
+
+Rute `/api/v1/ai/assistant` menyediakan status provider, draf terstruktur, percakapan, persetujuan satu usulan per revisi dan pemulihan. Jalankan `python -m alembic upgrade head` pada database SmartCV untuk membuat tabel riwayat persetujuan. Atur referensi provider melalui `LLM_EXISTING_CONFIG_FILE` di `.env` backend. [Arsitektur, batas, dan daftar API](../../docs/LLM_ASSISTANT_ARCHITECTURE.md).
 
 ## Ekspor PDF lokal
 

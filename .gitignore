@@ -20,6 +20,8 @@ __pycache__/
 *.parquet
 
 # Bobot model dan checkpoint
+/models/baseline_matching/
+/models/hybrid_matching/
 /models/weights/
 /models/checkpoints/
 /models/**/*.bin

@@ -1,0 +1,7 @@
+# Install into apps/api/.venv for the dataset and baseline matching pipelines.
+pyarrow==26.0.1
+PyYAML==6.0.4
+matplotlib==3.11.2
+scikit-learn==1.9.1
+joblib==1.6.0
+psutil==7.2.2

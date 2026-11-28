@@ -100,7 +100,7 @@ Ketiga kolom skill bertipe list dan memiliki kosakata unik yang sama, sebanyak *
 | CV yang tidak tercantum dalam matches | 29 |
 | Referensi positif per job | 30 pada seluruh 2.500 jobs |
 | Pasangan `(job_id, resume_id)` | 75.000 unik, 0 duplikat |
-| Positif di bawah ambang 60% skill wajib yang dijelaskan kartu dataset | undefined |
+| Positif di bawah ambang 60% skill wajib yang dijelaskan kartu dataset | 0 dari 75.000, diverifikasi ulang pada preprocessing |
 | Pasangan dengan nilai `role` dan `job_title` sama persis | 24.906 |
 | Pasangan dengan nilai `seniority` sama persis | 25.190 |
 
@@ -155,3 +155,14 @@ Semua enam salinan telah diverifikasi terhadap SHA-256 file sumber. Hash dan wak
 
 - [dataset_sources.csv](../datasets/metadata/dataset_sources.csv) mencatat shard inti, alias resumes, dan tujuh artefak embedding beserta ukuran dan tautannya.
 - [dataset_inventory.csv](../datasets/metadata/dataset_inventory.csv) mencatat ketiga file asli, pasangan lokasi salinan, metadata file, dan hasil verifikasi.
+
+## Preprocessing
+
+Pipeline memverifikasi ulang SHA-256 tiga file asli serta enam salinan. Pemeriksaan menemukan 10.000 CV, 2.500 lowongan, dan 75.000 pasangan positif unik tanpa referensi yatim. Hasil normalisasi memuat 73 skill kanonis. Satu kelompok berisi dua lowongan ber-ID berbeda dengan konten utuh identik. Seluruh ID tetap tersedia di keluaran.
+
+Partisi internal berdasarkan deskripsi lowongan terdiri dari 2.015 lowongan train, 249 validasi, dan 236 uji. Tidak ada irisan antarpartisi pada kelompok deskripsi atau job ID. Ada 2.135 CV yang muncul di ketiga partisi. [Hasil dan analisis kebocoran](DATASET_QUALITY_REPORT.md)
+
+- [Panduan pipeline dan CLI](AI_DATA_PIPELINE.md)
+- [Laporan validasi](../datasets/metadata/validation_report.json) dan [laporan duplikasi](../datasets/metadata/duplicate_report.json)
+- [Kosakata skill](../datasets/metadata/skill_vocabulary.csv) dan [manifest dataset](../datasets/metadata/dataset_manifest.json)
+- [Manifest partisi](../datasets/splits/split_manifest.json) dan [visualisasi](../datasets/metadata/visualizations/)

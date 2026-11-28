@@ -1,0 +1,30 @@
+source:
+  inventory: datasets/metadata/dataset_inventory.csv
+  metadata: datasets/metadata/dataset_sources.csv
+  files:
+    resumes: datasets/raw/resumes/resumes.parquet
+    jobs: datasets/raw/jobs/jobs.parquet
+    matches: datasets/raw/matches/matches.parquet
+output:
+  interim: datasets/interim
+  processed: datasets/processed
+  splits: datasets/splits
+  metadata: datasets/metadata
+  report: docs/DATASET_QUALITY_REPORT.md
+split:
+  seed: 42
+  train: 0.80
+  validation: 0.10
+  test: 0.10
+text:
+  unicode_nfc: true
+  remove_controls: true
+  preserve_line_breaks: true
+validation:
+  resume_id_pattern: 'R_[0-9]{6}'
+  job_id_pattern: 'J_[0-9]{6}'
+  max_years_experience: 80
+duplicates:
+  report_content_without_ids: true
+skills:
+  reviewed_aliases: null
