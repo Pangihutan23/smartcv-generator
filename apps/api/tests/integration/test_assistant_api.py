@@ -6,7 +6,7 @@ import pytest
 from test_cv_builder import Account, cv_path, project, section_path, source
 
 from app.api.v1.endpoints import assistant
-from app.services.assistant_provider import AssistantTimeout
+from app.services.assistant_provider import AssistantQuota, AssistantTimeout
 
 pytestmark = pytest.mark.integration
 ROOT = "/ai/assistant"
@@ -19,6 +19,7 @@ class FixtureProvider:
     credential = "fixture-key-never-transmit"
     timeout = False
     omit = False
+    quota = False
 
     def __init__(self):
         self.requests = []
@@ -26,6 +27,8 @@ class FixtureProvider:
     async def generate(self, system, content):
         payload = json.loads(content)
         self.requests.append(payload)
+        if self.quota:
+            raise AssistantQuota("requests_per_minute", 90)
         if self.timeout:
             raise AssistantTimeout
         source_id = payload["target"] or next(
@@ -111,7 +114,31 @@ def choose(owner, cv, id_, code=200, **values):
     )
 
 
-def test_draft_privacy_approval_conflict_and_recovery(auth_client, provider):
+def test_provider_quota_returns_retry_after_and_blocks_duplicate_requests(auth_client, provider):
+    owner = Account(auth_client)
+    document, item = fixture_cv(owner)
+    request = {
+        "cv_id": document["id"],
+        "expected_revision": document["revision"],
+        "feature": "project",
+        "item_id": item["id"],
+        "language": "en",
+        "consent": True,
+    }
+    provider.quota = True
+    path = "/api/v1" + ROOT + "/generate"
+    response = auth_client.post(path, headers=owner.headers, json=request)
+    assert response.status_code == 429 and response.headers["retry-after"] == "90"
+    response = auth_client.post(
+        path, headers=owner.headers | {"Accept": "application/x-ndjson"}, json=request
+    )
+    error = json.loads(response.text.splitlines()[-1])["error"]
+    assert error["retry_after"] in {89, 90}
+    assert error["code"] == "assistant_provider_quota"
+    assert len(provider.requests) == 1
+
+
+def test_draft_privacy_approval_conflict_and_recovery(auth_client, provider, caplog):
     owner, other = Account(auth_client), Account(auth_client)
     cv, item = fixture_cv(owner)
     owner.add_section(owner.create("Private unrelated CV"), "summary")
@@ -136,6 +163,8 @@ def test_draft_privacy_approval_conflict_and_recovery(auth_client, provider):
         item["id"],
     ):
         assert private not in sent
+        assert private not in caplog.text
+    assert OLD not in caplog.text
     assert result["blocked"] == 1
     proposal = result["suggestions"][0]
     assert (proposal["original"], proposal["text"]) == (OLD, NEW)

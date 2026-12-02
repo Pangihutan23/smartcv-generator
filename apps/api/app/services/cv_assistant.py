@@ -180,7 +180,7 @@ def prepare(snapshot: dict, data: Generate, redactor: Redactor):
         if not value or MAX_CONTEXT - total < 10:
             continue
         id_ = f"s{len(sources) + 1}"
-        excerpt = redactor.redact(value[:6000])[: MAX_CONTEXT - total]
+        excerpt = redactor.redact(value)[: min(6000, MAX_CONTEXT - total)]
         if not excerpt:
             continue
         sources[id_] = excerpt
@@ -283,9 +283,8 @@ def update_text(db, document, item, value: dict):
         )
         data = ItemUpdate(expected_revision=document["revision"], manual=manual)
     else:
-        override = DisplayOverride.model_validate(
-            item["display_override"] | {"text": value["override"]}
-        )
+        fields = {key: data for key, data in item["display_override"].items() if key != "is_hidden"}
+        override = DisplayOverride.model_validate(fields | {"text": value["override"]})
         data = ItemUpdate(expected_revision=document["revision"], display_override=override)
     return cv_content.update_item(db, document, item, data, preserve_omitted=True)
 
@@ -303,7 +302,9 @@ def approve(db, key: Key, data: Approval, state: AssistantState) -> dict:
         raise cv_service.CVConflict
     item = cv_service.child(db, items, document, pending.item_id) if pending.item_id else None
     if item and (
-        item["section_id"] != section["id"] or stored_text(item)["text"] != pending.original
+        item["section_id"] != section["id"]
+        or not cv_service.item_visible(item)
+        or stored_text(item)["text"] != pending.original
     ):
         raise cv_service.CVConflict
     text = data.edited_text or pending.text

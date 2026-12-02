@@ -15,15 +15,16 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect
 from starlette.responses import StreamingResponse
 
-from app.api.deps import AppSettings, Claims, CurrentUserID, DatabaseSession
+from app.api.deps import AppSettings, Claims, CurrentUserID, DatabaseSession, require_json_content
 from app.api.v1.endpoints.matching import NDJSON, matching_steps, resolve
-from app.core.exceptions import ApplicationError
+from app.core.exceptions import ApplicationError, error_response
 from app.core.logging import log_failure
 from app.schemas.assistant import Approval, Generate, Restore
 from app.schemas.matching import MatchingJob
 from app.services import cv_assistant as cv
 from app.services.assistant_provider import (
     AssistantBusy,
+    AssistantQuota,
     AssistantUnavailable,
     Provider,
     Usage,
@@ -61,6 +62,7 @@ async def read_input(request: Request) -> Generate:
     length = request.headers.get("content-length", "")
     if length.isdecimal() and int(length) > BODY_LIMIT:
         raise InputTooLarge
+    require_json_content(request)
     body = bytearray()
     try:
         with fail_after(15):
@@ -95,7 +97,12 @@ def get_context(cv_id: UUID, owner: CurrentUserID, db: DatabaseSession, response
 
 def match(snapshot: dict, data: Generate, redactor: Redactor) -> dict:
     try:
-        job = MatchingJob(job_title=data.job_title, job_description=data.job_description)
+        job = MatchingJob(
+            job_title=data.job_title,
+            job_description=data.job_description,
+            required_skills=data.required_skills,
+            optional_skills=data.optional_skills,
+        )
         local = resolve(matching_steps([from_snapshot(snapshot)], job))
     except (ApplicationError, ValidationError):
         return {"available": False}
@@ -123,6 +130,10 @@ async def writing_events(
         raise AssistantBusy from None
     current = None
     try:
+        if provider.external:
+            reason, wait = state.quota_delay()
+            if wait:
+                raise AssistantQuota(reason, wait)
         started = state.start(key, data.expected_revision)
         if started is None:
             raise AssistantBusy
@@ -182,6 +193,10 @@ async def writing_events(
                     raise cv.cv_service.CVConflict
                 result.update(revision=data.expected_revision, matching=matching, usage=usage)
                 yield result
+    except AssistantQuota as error:
+        if provider.external and current is not None:
+            state.defer_provider(error.reason, error.retry_after)
+        raise
     finally:
         if current is not None:
             state.finish(key)
@@ -195,7 +210,10 @@ async def stream(events: AsyncIterator[str | dict]) -> AsyncIterator[bytes]:
                 payload = {"stage": event} if isinstance(event, str) else {"result": event}
                 yield (json.dumps(jsonable_encoder(payload), ensure_ascii=False) + "\n").encode()
     except ApplicationError as exc:
-        yield (json.dumps({"error": {"code": exc.code, "message": exc.message}}) + "\n").encode()
+        error = {"code": exc.code, "message": exc.message}
+        if isinstance(exc, AssistantQuota):
+            error["retry_after"] = exc.retry_after
+        yield (json.dumps({"error": error}) + "\n").encode()
     except Exception as exc:  # noqa: BLE001 -- the HTTP response has already started
         log_failure("assistant_stream_error", exc)
         yield b'{"error":{"code":"internal_error","message":"The assistant request failed."}}\n'
@@ -232,10 +250,16 @@ async def create_drafts(
     if NDJSON in request.headers.get("accept", ""):
         return StreamingResponse(stream(events), media_type=NDJSON, headers=HEADERS)
     response.headers.update(HEADERS)
-    async with aclosing(events):
-        async for event in events:
-            if isinstance(event, dict):
-                return event
+    try:
+        async with aclosing(events):
+            async for event in events:
+                if isinstance(event, dict):
+                    return event
+    except AssistantQuota as error:
+        return error_response(
+            error.status, error.code, error.message,
+            HEADERS | {"Retry-After": str(error.retry_after)},
+        )
     raise AssistantUnavailable
 
 

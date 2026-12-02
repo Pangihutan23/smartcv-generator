@@ -38,22 +38,44 @@ class VerificationError(Exception):
 
 
 def check_health(row):
-    expected = (1, DATABASE, USER, HOST, PORT, 170011, "UTF8", "scram-sha-256", "on", "0.8.6", True, True)
+    expected = (
+        1,
+        DATABASE,
+        USER,
+        HOST,
+        PORT,
+        170011,
+        "UTF8",
+        "scram-sha-256",
+        "on",
+        "0.8.6",
+        True,
+        True,
+    )
     if tuple(row) != expected:
-        raise VerificationError("Identitas, versi, pengodean, hak role, atau ekstensi tidak sesuai konfigurasi.")
+        raise VerificationError(
+            "Identitas, versi, pengodean, hak role, atau ekstensi tidak sesuai konfigurasi."
+        )
 
 
 def check_vector(values, distance):
     expected_distance = 1 - 17 / math.sqrt(14 * 21)
     if values != [1, 2, 3] or not math.isclose(float(distance), expected_distance, abs_tol=1e-6):
-        raise VerificationError("Tipe vector atau jarak kosinus tidak menghasilkan nilai yang diharapkan.")
+        raise VerificationError(
+            "Tipe vector atau jarak kosinus tidak menghasilkan nilai yang diharapkan."
+        )
     return float(distance)
 
 
 def verify_psycopg(password):
     with psycopg.connect(
-        host=HOST, port=PORT, dbname=DATABASE, user=USER, password=password,
-        autocommit=True, **CONNECT_ARGS,
+        host=HOST,
+        port=PORT,
+        dbname=DATABASE,
+        user=USER,
+        password=password,
+        autocommit=True,
+        **CONNECT_ARGS,
     ) as connection:
         check_health(connection.execute(HEALTH_SQL).fetchone())
         register_vector(connection)
@@ -65,8 +87,12 @@ def verify_psycopg(password):
 
 def verify_sqlalchemy(password):
     url = URL.create(
-        "postgresql+psycopg", username=USER, password=password,
-        host=HOST, port=PORT, database=DATABASE,
+        "postgresql+psycopg",
+        username=USER,
+        password=password,
+        host=HOST,
+        port=PORT,
+        database=DATABASE,
     )
     engine = create_engine(url, connect_args=CONNECT_ARGS, poolclass=NullPool, hide_parameters=True)
     try:
@@ -94,7 +120,9 @@ def main():
         stage = "SQLAlchemy"
         sqlalchemy_distance = verify_sqlalchemy(password)
         print(f"SQLAlchemy dan tipe VECTOR lulus. Jarak kosinus {sqlalchemy_distance:.12f}.")
-        print("SELECT 1, identitas instance, kepemilikan, hak role, dan pgvector 0.8.6 terverifikasi.")
+        print(
+            "SELECT 1, identitas instance, kepemilikan, hak role, dan pgvector 0.8.6 terverifikasi."
+        )
         return 0
     except VerificationError as error:
         print(f"{stage}: {error}", file=sys.stderr)
@@ -103,7 +131,8 @@ def main():
     except (psycopg.Error, SQLAlchemyError, OSError, TypeError, ValueError) as error:
         # Database exception details can contain connection parameters.
         print(
-            f"{stage} gagal ({type(error).__name__}). Periksa status server, kredensial, dan log lokal.",
+            f"{stage} gagal ({type(error).__name__}). "
+            "Periksa status server, kredensial, dan log lokal.",
             file=sys.stderr,
         )
     return 1

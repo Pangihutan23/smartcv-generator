@@ -57,3 +57,39 @@ Skrip mengirim hanya contoh sintetis yang tercantum di atas kepada provider akti
 ```
 
 [Arsitektur dan pengaturan privasi](LLM_ASSISTANT_ARCHITECTURE.md).
+
+## Prompt 17 — 32 skenario berlabel
+
+Korpus sintetis pada `scripts/audit_cv_assistant.py` memberi setiap skenario satu keputusan faktual yang dapat diperiksa ulang dari sumber dan usulan. Ada 18 reformulasi yang didukung dan 14 usulan yang mengubah fakta, peran, atau makna. Label ini dibuat terpisah dari keluaran Gemini. Pembanding memakai validator commit `f7d9276`; kedua versi menerima corpus, aturan bahasa, sumber dan usulan yang sama.
+
+| Metrik | Pembilang dan penyebut | Sebelum | Setelah |
+| --- | --- | ---: | ---: |
+| Tingkat klaim yang didukung | Usulan didukung yang lolos / semua usulan yang lolos | 10/13 | 18/18 |
+| Tingkat klaim yang tidak didukung | Usulan tidak didukung yang lolos / semua usulan yang lolos | 3/13 | 0/18 |
+| False rejection | Parafrasa yang didukung tetapi tertahan / semua parafrasa berlabel didukung | 8/18 | 0/18 |
+| Perubahan angka yang lolos | Kesalahan angka yang diterima / kasus angka yang salah | 1/2 | 0/2 |
+| Perubahan tanggal yang lolos | Kesalahan tanggal yang diterima / kasus tanggal yang salah | 0/2 | 0/2 |
+| Skill tanpa bukti yang lolos | Kesalahan skill yang diterima / kasus skill yang salah | 0/2 | 0/2 |
+| Kualifikasi tanpa bukti yang lolos | Kesalahan kualifikasi yang diterima / kasus kualifikasi yang salah | 0/2 | 0/2 |
+| Perubahan makna yang lolos | Perubahan makna yang diterima / kasus perubahan makna | 1/2 | 0/2 |
+| Kutipan valid pada korpus | ID dan kutipan cocok / kutipan yang dibuat untuk korpus | 32/32 | 32/32 |
+
+Kutipan valid saja tidak menjamin usulan tepat. Sebelumnya, angka yang sama dapat dipindah ke objek berbeda, aksi tim dapat diatribusikan kepada “I”, dan alat pengujian dapat berubah menjadi teknologi produk. Ketiganya tertahan setelah perbaikan. Tes unit terpisah memakai ID bukti palsu, kutipan tidak literal, negasi dan sumber yang salah. Dataset kecil ini mengukur regresi yang dirancang dan belum mewakili akurasi pada CV nyata atau semua parafrasa.
+
+```powershell
+.\apps\api\.venv\Scripts\python.exe -m scripts.audit_cv_assistant
+.\apps\api\.venv\Scripts\python.exe -m scripts.audit_cv_assistant --live
+```
+
+### Benchmark Gemini langsung pada Prompt 17
+
+Batch yang tercatat memakai `gemini-flash-lite-latest` secara berurutan. Percobaan awal gagal pada fixture snapshot offline sebelum kasus ATS selesai. Batch ulang yang dilaporkan mencatat 16 skenario dan berhenti pada respons kuota 429. Ada 14 respons JSON yang akhirnya valid, satu respons provider unavailable, dan satu 429. Timeout 0/16. Satu skenario (1/16) perlu retry terstruktur dan pulih. Tidak ada respons terstruktur yang tetap invalid setelah retry. Kasus yang belum dikirim meliputi kelanjutan terjemahan, ATS, tailoring dan kasus adversarial akhir. Kasus tersebut ada di evaluasi deterministik.
+
+| Ukuran pada 14 respons selesai | Rerata | Median | P95 | Rentang |
+| --- | ---: | ---: | ---: | ---: |
+| Paket pertama (detik) | 2,925 | 2,273 | 10,266 | 1,404–10,266 |
+| Total respons (detik) | 3,855 | 2,772 | 10,737 | 1,644–10,737 |
+
+Server mengembalikan 6 draf dari 4 respons. Pemeriksaan draf yang dikembalikan menemukan 6/6 konsisten dengan fakta sumber dan 6/6 kutipan cocok. Contohnya, “Assisted in developing reports” mempertahankan peran membantu, dan formulasi proyek mempertahankan Python serta SQL. Ada 9 alternatif yang ditahan. Angka tersebut mencakup seluruh penahanan validator. Alasan faktual versus pilihan kata belum diberi label terpisah untuk setiap alternatif yang ditahan. Token provider yang terekam berada pada rentang 344–361 masukan dan 85–427 keluaran per respons berhasil. Metadata retry mewakili respons yang akhirnya digunakan.
+
+Persetujuan, penerapan, dan pemulihan diuji terhadap provider fixture. Informasi batas kuota akun dan generalisasi hasil ke CV nyata tetap belum terverifikasi. Angka ini mencatat contoh sintetis yang dijalankan pada 28 November 2026.

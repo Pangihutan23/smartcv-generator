@@ -3,6 +3,8 @@ from uuid import uuid4
 
 import pytest
 
+from app.core.cv_templates import CV_TYPES
+
 pytestmark = pytest.mark.integration
 API = "/api/v1"
 
@@ -77,6 +79,13 @@ def source(project_data):
 @pytest.fixture
 def owner(auth_client):
     return Account(auth_client)
+
+
+@pytest.mark.parametrize("cv_type", CV_TYPES)
+def test_create_and_reload_each_cv_type(owner, cv_type):
+    cv = owner.create(cv_type=cv_type)
+    assert cv["cv_type"] == owner.call("GET", cv_path(cv))["cv_type"] == cv_type
+    assert cv["sections"] == [] and cv["personal_details_snapshot"] == {}
 
 
 def test_document_lifecycle_and_registry(owner):

@@ -153,6 +153,8 @@ function Editor({ cv, catalog, api, setUnsaved, reload }: {
           {section && ["repository", "custom", "manual"].includes(section.section_type) && <button className="cv-btn" disabled={busy}
             onClick={() => setDialog({ kind: "picker", section })}><ListPlus size={16} />Add content from repository</button>}
         </div>
+        {Object.keys(cv.personal_details_snapshot).length > 0 && !cv.sections.some((entry) => entry.section_type === "personal") &&
+          <p className="cv-panel-note">Add the Personal details section to display your saved details in the CV.</p>}
         <div className="cv-panel-head cv-section-head"><h3>Sections</h3>
           <button className="cv-btn cv-icon" aria-label="Add section" title="Add section" disabled={busy} onClick={() => setDialog({ kind: "section" })}><Plus size={19} /></button></div>
         {cv.sections.length === 0 ? <p className="cv-panel-note">Add the sections you want to include.</p>
@@ -191,9 +193,16 @@ function Editor({ cv, catalog, api, setUnsaved, reload }: {
                 rows={section.items.map((item) => ({ id: item.id, title: itemName(item), content:
                   <div className="cv-item">
                     <strong>{itemName(item)}</strong>
+                    {item.display_override.is_hidden && <small>Hidden in preview and AI analysis</small>}
                     <small>{item.item_type === "manual" ? "Manual" : catalog.source_categories[item.source_category ?? ""]}</small>
                     {item.content_snapshot.text && <p>{item.display_override.text ?? item.content_snapshot.text}</p>}
                     <div className="cv-inline-actions">
+                      {section.section_type !== "summary" && <button className="cv-btn" disabled={busy}
+                        onClick={() => change({ method: "PATCH", path: "/items/" + item.id + "/visibility",
+                          data: { is_visible: Boolean(item.display_override.is_hidden) } },
+                        item.display_override.is_hidden ? "Item shown." : "Item hidden.")}>
+                        {item.display_override.is_hidden ? <Eye size={14} /> : <EyeOff size={14} />}
+                        {item.display_override.is_hidden ? "Show item" : "Hide item"}</button>}
                       <button className="cv-btn" disabled={busy} onClick={() => setDialog(item.item_type === "manual" ? { kind: "manual", section, item } : { kind: "override", item })}><Pencil size={14} />{item.item_type === "manual" ? "Edit" : "Edit display"}</button>
                       {item.item_type === "repository" && <button className="cv-btn" disabled={busy} onClick={() => setDialog({ kind: "refresh", item })}><RefreshCw size={14} />Refresh from Repository</button>}
                       <button className="cv-btn cv-icon cv-delete-icon" aria-label={"Remove " + itemName(item)} title="Remove item" disabled={busy}

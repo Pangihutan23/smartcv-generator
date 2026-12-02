@@ -43,3 +43,9 @@ Semua rute membutuhkan sesi aktif. Prefiksnya `/api/v1/ai/assistant`.
 Gunakan `Accept: application/x-ndjson` pada `/generate` untuk menerima `stage`, `result`, atau `error`. Respons JSON biasa tersedia. Keadaan konfigurasi berbeda dari ketersediaan sesaat. Timeout, kuota dan respons provider yang rusak dilaporkan tanpa isi mentah. CV yang berubah memerlukan generasi ulang. Riwayat adalah bagian dari CV tersimpan, sedangkan chat dan draf hilang saat backend dimulai ulang.
 
 [Tinjauan mutu dan cara mengulang uji sintetis](LLM_QUALITY_EVALUATION.md).
+
+## Integrasi dan pemeriksaan bukti setelah audit
+
+Job Matching menyediakan **Tailor this CV** pada hasil masing-masing CV. Halaman asisten menerima input lowongan dan daftar skill dari pilihan tersebut dalam memori workspace. Pemrosesan eksternal tetap membutuhkan target yang terlihat serta persetujuan baru. Backend memakai CV tersimpan dengan revisi terbaru yang diminta dan menjalankan matching lokal kembali.
+
+Server menyamarkan kontak sebelum memotong cuplikan. Pemeriksa bukti mengenali beberapa padanan frasa yang dikurasi dan membandingkan pasangan angka-satuan yang dikenal, atribusi eksplisit pihak lain, dan pergeseran peran teknologi. Pemeriksaan tersebut konservatif pada arti yang belum dapat dibuktikan. Draf yang tertahan menyediakan pertanyaan klarifikasi. [Audit privasi](DATA_PRIVACY_AUDIT.md).

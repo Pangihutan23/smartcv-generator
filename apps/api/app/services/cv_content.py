@@ -105,10 +105,10 @@ def update_item(db, document, item, data: ItemUpdate, *, preserve_omitted=False)
     if data.manual is not None and item["item_type"] == "manual":
         changes = {"content_snapshot": {**data.manual.model_dump(), "fields": []}}
     elif data.display_override is not None and item["item_type"] == "repository":
+        visibility = {"is_hidden": True} if not cv.item_visible(item) else {}
         changes = {
-            "display_override": data.display_override.model_dump(
-                exclude_none=True, exclude_unset=preserve_omitted
-            )
+            "display_override": visibility
+            | data.display_override.model_dump(exclude_none=True, exclude_unset=preserve_omitted)
         }
     else:
         raise cv.InvalidCV

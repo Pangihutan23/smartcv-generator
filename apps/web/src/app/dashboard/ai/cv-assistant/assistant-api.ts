@@ -39,6 +39,7 @@ export type Generate = {
   cv_id: string; expected_revision: number; feature: Feature; language: "id" | "en";
   item_id?: string; consent: boolean; length: string; style: string; message: string;
   facts: string; job_title: string; job_description: string; regenerate: boolean;
+  required_skills?: string[]; optional_skills?: string[];
 };
 export const stages = {
   preparing: "Preparing the selected CV.",

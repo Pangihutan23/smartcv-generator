@@ -110,7 +110,9 @@ export function ErrorState({ text, retry }: { text: string; retry?: () => void }
     {retry && <button className="repo-button" onClick={retry}>Try again</button>}</div>;
 }
 
-export function Modal({ title, children, onClose, className }: { title: string; children: ReactNode; onClose: () => void; className?: string }) {
+export function Modal({ title, children, onClose, className, describedBy }: {
+  title: string; children: ReactNode; onClose: () => void; className?: string; describedBy?: string;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const node = dialog.current;
@@ -121,7 +123,7 @@ export function Modal({ title, children, onClose, className }: { title: string; 
       if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
     };
   }, []);
-  return <dialog ref={dialog} className={"repo-dialog" + (className ? " " + className : "")} aria-label={title}
+  return <dialog ref={dialog} className={"repo-dialog" + (className ? " " + className : "")} aria-label={title} aria-describedby={describedBy}
     onCancel={(event) => { event.preventDefault(); onClose(); }}>
     <div className="repo-dialog-heading"><h2>{title}</h2><button className="repo-icon-button" aria-label="Close dialog" onClick={onClose}><X size={21}/></button></div>
     {children}

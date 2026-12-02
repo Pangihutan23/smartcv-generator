@@ -116,6 +116,22 @@ def test_browser_resume_import(browser_api: str, kind: str, width: int, height: 
             page.locator("input[type=file]").set_input_files(fixture_document(kind))
             page.get_by_role("button", name="Extract information").click()
             expect(page.get_by_role("heading", name="Recognized skills")).to_be_visible()
+            tabs = page.get_by_role("tablist").get_by_role("tab")
+            skills = page.get_by_role("tab", name="Skills")
+            skills.focus()
+            page.keyboard.press("Home")
+            expect(tabs.first).to_be_focused()
+            expect(tabs.first).to_have_attribute("aria-selected", "true")
+            page.keyboard.press("ArrowLeft")
+            expect(tabs.last).to_be_focused()
+            page.keyboard.press("ArrowRight")
+            expect(tabs.first).to_be_focused()
+            page.keyboard.press("End")
+            expect(tabs.last).to_be_focused()
+            expect(page.get_by_role("tabpanel")).to_have_attribute(
+                "aria-labelledby", tabs.last.get_attribute("id")
+            )
+            skills.click()
             expect(
                 page.get_by_text(
                     "Technical Skills · " + ("Page 1" if kind == "pdf" else "Block 2"), exact=False
@@ -135,5 +151,6 @@ def test_browser_resume_import(browser_api: str, kind: str, width: int, height: 
             expect(page.get_by_text("SQL", exact=True)).to_have_count(0)
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         finally:
+            context.unroute_all(behavior="wait")
             context.close()
             browser.close()

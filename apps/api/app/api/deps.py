@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
 from app.core.exceptions import (
+    ApplicationError,
     AuthenticationUnavailable,
     DatabaseUnavailable,
     InvalidToken,
@@ -87,3 +88,19 @@ CurrentUserID = Annotated[UUID, Depends(get_current_user_id)]
 def require_frontend_origin(request: Request, settings: AppSettings) -> None:
     if request.headers.getlist("origin") != [settings.frontend_url]:
         raise OriginRejected
+
+
+class UnsupportedJSONType(ApplicationError):
+    status = 415
+    code = "unsupported_media_type"
+    message = "Send this request as application/json."
+
+
+def require_json_content(request: Request) -> None:
+    media_type = request.headers.get("content-type", "").partition(";")[0].strip().lower()
+    if (
+        media_type
+        and media_type != "application/json"
+        and not (media_type.startswith("application/") and media_type.endswith("+json"))
+    ):
+        raise UnsupportedJSONType

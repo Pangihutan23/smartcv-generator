@@ -2,7 +2,70 @@
 
 SmartCV AI adalah proyek untuk membantu pengguna menyusun, meninjau, dan menyesuaikan CV dengan lowongan kerja. AI dapat mengusulkan perbaikan untuk ditinjau. Pengguna memegang kendali penuh atas isi CV dan menentukan perubahan yang akan diterapkan.
 
-Workspace ini berada di `D:\Projek CV\smartcv-ai`. Pengembangan direncanakan berjalan secara lokal di Windows dengan Node.js 22 untuk web, Python 3.12 untuk API, dan PostgreSQL 17 untuk penyimpanan. Pengembangan dilakukan tanpa Docker.
+Workspace ini berada di `D:\Projek CV\smartcv-ai`. Pengembangan lokal memakai Node.js 22, Next.js, React dan TypeScript untuk web, Python 3.12 dan FastAPI untuk API, serta PostgreSQL 17 dengan pgvector. Dokumentasi integrasi tersedia di [arsitektur sistem](docs/SMARTCV_AI_SYSTEM_ARCHITECTURE.md).
+
+## Instalasi untuk checkout baru
+
+Siapkan cluster SmartCV terpisah sesuai [panduan database](docs/DATABASE_SETUP.md). Buat `.env` dari `.env.example` jika belum tersedia. Isi konfigurasi database dan JWT secara lokal menggunakan editor. CI lokal dan pengujian membutuhkan requirements development. Untuk workspace yang sudah memiliki dependensi, lanjutkan langsung ke startup.
+
+```powershell
+Set-Location 'D:\Projek CV\smartcv-ai\apps\api'
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+Set-Location 'D:\Projek CV\smartcv-ai\apps\web'
+npm.cmd ci
+```
+
+## Startup dan shutdown
+
+Terminal pertama menjalankan PostgreSQL khusus SmartCV.
+
+```powershell
+$pgBin = 'D:\Projek Skripsi\.localdb\pgsql\pgsql\bin'
+$smartcvData = 'D:\Projek CV\smartcv-ai-data'
+$smartcvLog = 'D:\Projek CV\smartcv-ai-logs\postgresql.log'
+& (Join-Path $pgBin 'pg_ctl.exe') -D $smartcvData -l $smartcvLog -w -t 60 start
+```
+
+Terminal kedua menjalankan FastAPI. Dari folder API, jalankan `.\.venv\Scripts\python.exe -m alembic upgrade head` jika skema SmartCV belum mencapai head.
+
+```powershell
+Set-Location 'D:\Projek CV\smartcv-ai\apps\api'
+.\.venv\Scripts\python.exe -m alembic current
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+Terminal ketiga menjalankan frontend.
+
+```powershell
+Set-Location 'D:\Projek CV\smartcv-ai\apps\web'
+npm.cmd run dev -- --hostname 127.0.0.1 --port 3000
+```
+
+Buka [dashboard](http://localhost:3000/dashboard) dan [readiness API](http://127.0.0.1:8000/health/ready). Untuk berhenti, tekan Ctrl+C di frontend dan API, lalu hentikan PostgreSQL dari terminal pertama.
+
+```powershell
+& (Join-Path $pgBin 'pg_ctl.exe') -D $smartcvData -m smart -w -t 60 stop
+```
+
+## Pengujian
+
+```powershell
+Set-Location 'D:\Projek CV\smartcv-ai\apps\api'
+.\.venv\Scripts\python.exe -m pytest tests
+.\.venv\Scripts\python.exe -m ruff check app alembic tests ..\ml ..\..\scripts
+Set-Location 'D:\Projek CV\smartcv-ai'
+& './apps/api/.venv/Scripts/python.exe' -m pytest apps/ml/tests
+Set-Location 'D:\Projek CV\smartcv-ai\apps\web'
+npm.cmd run test -- --maxWorkers=1
+npm.cmd run lint
+npm.cmd run typecheck
+npm.cmd run build
+```
+
+[Panduan pengguna](docs/SMARTCV_AI_USER_GUIDE.md), [uji Edge](docs/END_TO_END_TEST_REPORT.md), dan [status audit](docs/SMARTCV_AI_FINAL_STATUS.md).
+
+Hasil verifikasi 2 Desember 2026 tersedia di [kesiapan rilis lokal](docs/SMARTCV_AI_RELEASE_READINESS.md). Lihat [panduan pemeliharaan PowerShell](docs/SMARTCV_AI_MAINTENANCE_GUIDE.md) untuk startup, shutdown, tes, backup dan pemulihan.
 
 ## Struktur workspace
 
@@ -43,7 +106,7 @@ smartcv-ai/
 
 Dashboard [Your CVs](http://localhost:3000/dashboard/cvs) memungkinkan pengguna membuat, menyesuaikan, menggandakan, dan mengarsipkan CV. Editor mendukung 10 jenis CV, lima template, dan preview HTML/CSS dalam bahasa Indonesia atau Inggris. Pengguna memilih setiap section dan entri. Konten yang dipilih disimpan sebagai snapshot per CV dan dapat diperbarui dari repository setelah pengguna mengonfirmasi.
 
-Lihat [panduan Flexible CV Builder](docs/FLEXIBLE_CV_BUILDER.md) untuk menjalankan fitur secara lokal, memeriksa skema PostgreSQL pada revisi `0004_cv_builder`, dan menjalankan pengujian.
+Lihat [panduan Flexible CV Builder](docs/FLEXIBLE_CV_BUILDER.md) dan [audit database](docs/DATABASE_INTEGRITY_AUDIT.md) untuk skema, revisi saat ini dan verifikasi.
 
 ## Ekspor PDF
 
@@ -69,8 +132,8 @@ Pilih CV tersimpan di menu **CV Assistant** untuk membuat ringkasan, menyunting 
 
 ## Dataset dan konfigurasi lokal
 
-Ketiga file Parquet asli berada di `D:\Projek CV`. Saat pengolahan dimulai, salinan kerja dapat ditempatkan di `datasets/raw/incoming/`. Isi `datasets/` diabaikan oleh Git.
+Ketiga file Parquet asli berada di `D:\Projek CV`. Salinan kerja berada di `datasets/raw/incoming/`. Dataset lokal dan artefak matching diabaikan oleh Git. Untuk checkout baru, ikuti [panduan pipeline](docs/AI_DATA_PIPELINE.md) dan [setup matching](docs/HYBRID_MATCHING_ARCHITECTURE.md).
 
-`.env.example` berisi nama variabel untuk koneksi database dan penyedia LLM. Saat integrasi dimulai, isi kredensial di `.env` lokal. Gunakan database khusus SmartCV AI dan ikuti [aturan pengembangan](AGENTS.md).
+`.env.example` mendokumentasikan variabel untuk database, JWT, dan penyedia LLM. Isi kredensial pada `.env` yang diabaikan Git. Gunakan database khusus SmartCV dan ikuti [aturan pengembangan](AGENTS.md).
 
 Direktori pada kerangka awal dibuat di workspace lokal. Direktori kosong akan muncul di repositori Git setelah berisi file yang dilacak.

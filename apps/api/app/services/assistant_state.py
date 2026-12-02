@@ -2,6 +2,7 @@
 
 from collections import OrderedDict
 from dataclasses import dataclass, field
+from math import ceil
 from threading import Lock
 from time import monotonic
 from uuid import UUID
@@ -42,6 +43,19 @@ class AssistantState:
         self.entries: OrderedDict[Key, Conversation] = OrderedDict()
         self.requests: dict[tuple[UUID, UUID], list[float]] = {}
         self.active: set[Key] = set()
+        self.quota_until = 0.0
+        self.quota_reason = "unknown"
+
+    def quota_delay(self) -> tuple[str, int]:
+        with self.lock:
+            return self.quota_reason, max(0, ceil(self.quota_until - monotonic()))
+
+    def defer_provider(self, reason: str, delay: int) -> None:
+        with self.lock:
+            until = monotonic() + delay
+            if until > self.quota_until:
+                self.quota_until = until
+                self.quota_reason = reason
 
     def start(self, key: Key, revision: int) -> tuple[Conversation, list[dict[str, str]]] | None:
         now = monotonic()

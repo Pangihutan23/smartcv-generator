@@ -49,6 +49,11 @@ export const stages = {
 };
 export type Stage = keyof typeof stages;
 export type Component = "semantic" | "skill" | "lexical" | "structured";
+export const jobHandoffKey = ["matching-to-assistant"] as const;
+export type JobInput = {
+  job_title: string; job_description: string; required_skills: string[]; optional_skills: string[];
+};
+export type JobHandoff = { cvId: string; job: JobInput };
 type Update = { stage?: Stage; result?: MatchReport; error?: { message: string } };
 
 async function readReport(response: Response, progress: (value: Stage) => void): Promise<MatchReport> {
@@ -84,9 +89,7 @@ async function readReport(response: Response, progress: (value: Stage) => void):
 }
 
 export function analyzeJob(
-  api: RepositoryApi, ids: string[], values: {
-    job_title: string; job_description: string; required_skills: string[]; optional_skills: string[];
-  }, signal: AbortSignal, onStage: (value: Stage) => void,
+  api: RepositoryApi, ids: string[], values: JobInput, signal: AbortSignal, onStage: (value: Stage) => void,
 ) {
   const comparison = ids.length > 1;
   const route = comparison ? "compare-cvs" : "analyze";

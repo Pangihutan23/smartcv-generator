@@ -4,7 +4,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileText, UploadCloud } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import { useWorkspace } from "../../cvs/cv-session";
 import { EntryForm } from "../../repository/entry-form";
 import { message, type Category } from "../../repository/repository-api";
@@ -223,12 +223,28 @@ export default function ResumeParser() {
 
   const editingCategory = catalog.find((category) => category.path === editing?.category);
   const visible = preview?.items.filter((item) => item.group === tab) || [];
+
+  function navigateTabs(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const last = tabs.length - 1;
+    const navigation: Record<string, number> = {
+      ArrowLeft: index === 0 ? last : index - 1,
+      ArrowRight: index === last ? 0 : index + 1,
+      Home: 0,
+      End: last,
+    };
+    const next = navigation[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    const [key] = tabs[next];
+    setTab(key);
+    document.getElementById("rp-tab-" + key)?.focus();
+  }
   const render = (item: Suggestion) => <SuggestionCard key={item.id} item={item} catalog={catalog}
     selected={selected.has(item.id)} onSelect={() => toggle(item.id)}
     onEdit={() => setEditing(item)} onRemap={(path) => remap(item, path)}
     onReject={() => { update(item.id, { status: item.status === "rejected" ? "pending_review" : "rejected" }); toggle(item.id, true); }} />;
 
-  return <section className="rp-page">
+  return <main className="rp-page">
     <header className="rp-header">
       <h1>Resume Parser</h1>
       <p>Upload an existing CV, review the extracted details, and choose what to save in My Repository.</p>
@@ -280,8 +296,9 @@ export default function ResumeParser() {
       </div>
       {preview.warnings.map((warning) => <p className="rp-alert" key={warning}>{warning}</p>)}
       <div className="rp-tabs" role="tablist" aria-label="Extraction categories">
-        {tabs.map(([key, label]) => <button type="button" role="tab" aria-selected={tab === key}
-          id={"rp-tab-" + key} aria-controls="rp-results" key={key} onClick={() => setTab(key)}>
+        {tabs.map(([key, label], index) => <button type="button" role="tab" aria-selected={tab === key}
+          tabIndex={tab === key ? 0 : -1} id={"rp-tab-" + key} aria-controls="rp-results" key={key}
+          onClick={() => setTab(key)} onKeyDown={(event) => navigateTabs(event, index)}>
           {label} <span>{preview.items.filter((item) => item.group === key).length}</span>
         </button>)}
       </div>
@@ -315,5 +332,5 @@ export default function ResumeParser() {
           onClick={() => void apply()}>{importing ? "Importing…" : "Confirm import"}</button>
       </div>
     </Modal>}
-  </section>;
+  </main>;
 }

@@ -88,5 +88,6 @@ def test_assistant_browser(browser_api, monkeypatch, width, height):  # noqa: F8
             ).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         finally:
+            context.unroute_all(behavior="wait")
             context.close()
             browser.close()

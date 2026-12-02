@@ -65,8 +65,8 @@ export function ExportDialog({ cvId, template, api, confirmedRevision, onClose, 
   const status = pending ? phase
     : exportFile.isSuccess ? "Download ready" : exportFile.isError ? "Export failed" : "";
   const close = () => { if (!exportLock.current) onClose(); };
-  return <Modal title="Download PDF" onClose={close}>
-    <p className="ws-export-help">Export the saved version with the current template. These print settings apply to this download.</p>
+  return <Modal title="Download PDF" onClose={close} describedBy="pdf-export-description">
+    <p id="pdf-export-description" className="ws-export-help">Export the saved version with the current template. These print settings apply to this download.</p>
     <form className="cv-form" onSubmit={(event) => {
       event.preventDefault();
       if (exportLock.current) return;

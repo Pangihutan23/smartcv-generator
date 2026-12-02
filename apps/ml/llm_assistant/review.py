@@ -126,8 +126,10 @@ TERMS = re.compile(
 )
 EQUIVALENTS = (
     ("led", "leading", "leadership", "memimpin", "kepemimpinan"),
-    ("managed", "oversaw", "supervised", "mengawasi", "mengelola"),
-    ("increased", "improved", "meningkatkan"),
+    ("managed", "mengelola"),
+    ("oversaw", "supervised", "mengawasi"),
+    ("increased", "menambah"),
+    ("improved", "meningkatkan"),
     ("reduced", "menurunkan"),
     ("certified", "bersertifikat"),
     ("launched", "meluncurkan"),
@@ -136,6 +138,8 @@ EQUIVALENTS = (
     (
         "built",
         "developed",
+        "develop",
+        "developing",
         "created",
         "create",
         "creation",
@@ -153,12 +157,24 @@ EQUIVALENTS = (
     ("tested", "menguji", "testing", "pengujian"),
     ("analyzed", "menganalisis"),
     (
-        "supported", "assisted", "assist", "helped", "help",
-        "contributed", "membantu", "berkontribusi", "mendukung",
+        "supported",
+        "assisted",
+        "assist",
+        "helped",
+        "help",
+        "contributed",
+        "membantu",
+        "berkontribusi",
+        "mendukung",
     ),
 )
 ASSIST = EQUIVALENTS[-1]
 NEGATION = re.compile(r"\b(?:no|not|never|without|tidak|belum|tanpa|bukan)\b", re.I)
+CLAUSE_BREAK = re.compile(r"[,;.!?\n]|\b(?:but|however|tetapi|namun)\b", re.I)
+YEAR = r"(?:19|20)\d{2}"
+YEAR_RANGE = re.compile(rf"\b({YEAR})\s*(?:to|until|sampai|hingga|[-–—])\s*({YEAR})\b")
+UNCERTAIN_YEAR = re.compile(rf"\b(?:about|around|approximately|sekitar|kira-kira)\s+({YEAR})\b")
+ALTERNATE_YEARS = re.compile(rf"\b({YEAR})\s+(?:or|atau)\s+({YEAR})\b")
 NAME = re.compile(
     r"\b(?:[A-Z][a-z]+(?:[ -][A-Z][a-z]+)+|[A-Z][A-Z0-9+#.]{1,}|[a-z]+[A-Z][A-Za-z0-9]+)\b"
 )
@@ -191,6 +207,37 @@ VOCABULARY_EQUIVALENTS = EQUIVALENTS + (
     ("creation", "pembuatan"),
     ("maintenance", "pemeliharaan"),
 )
+PHRASES = {
+    "helped with": "assisted",
+    "provided support for": "assisted",
+    "offered support for": "assisted",
+    "memberikan dukungan untuk": "membantu",
+    "turut membantu": "membantu",
+    "carried out testing": "tested",
+    "performed tests": "tested",
+    "melakukan pengujian": "menguji",
+    "kept records": "maintained records",
+    "tracked records": "maintained records",
+}
+PHRASE_PATTERN = re.compile(r"\b(?:" + "|".join(PHRASES) + r")\b")
+MEASURE_WORDS = {
+    "user": {"user", "users", "pengguna"},
+    "report": {"report", "reports", "laporan"},
+    "document": {"document", "documents", "dokumen", "files", "file", "berkas"},
+    "person": {"person", "people", "orang", "peserta", "participants"},
+    "project": {"project", "projects", "proyek"},
+    "hour": {"hour", "hours", "jam"},
+    "day": {"days", "day", "hari"},
+    "month": {"month", "months", "bulan"},
+    "year": {"year", "years", "tahun"},
+}
+MEASURE_ALIASES = {alias: unit for unit, aliases in MEASURE_WORDS.items() for alias in aliases}
+THIRD_PARTY = re.compile(
+    r"\b(?:the team|another team|other team|the client|tim lain|pihak klien)\b"
+)
+FIRST_PERSON = re.compile(r"\b(?:i|me|my|we|our|saya|kami|kita)\b")
+REVIEW_ACTION = re.compile(r"\b(?:tested|analyzed|menguji|menganalisis)\b")
+PRODUCT = r"(?:application|app|pipeline|aplikasi)"
 
 
 class Redactor:
@@ -223,6 +270,10 @@ def normalized(text: str) -> str:
     return " ".join(unicodedata.normalize("NFKC", text).casefold().split())
 
 
+def paraphrase_form(text: str) -> str:
+    return PHRASE_PATTERN.sub(lambda match: PHRASES[match[0]], normalized(text))
+
+
 def known(text: str, source: str, groups: tuple = ()) -> bool:
     equivalent = next((group for group in groups if text in group), (text,))
     return any(re.search(rf"(?<!\w){re.escape(term)}(?!\w)", source) for term in equivalent)
@@ -232,6 +283,16 @@ def numbers(value: str) -> set[str]:
     return {normalized(m[0]).replace(" ", "") for m in NUMBERS.finditer(value)}
 
 
+def measures(value: str) -> set[tuple[str, str]]:
+    value = normalized(value)
+    return {
+        (match[0].replace(" ", ""), unit)
+        for match in NUMBERS.finditer(value)
+        if (following := re.match(r"\s+([^\W\d_]+)\b", value[match.end() :]))
+        and (unit := MEASURE_ALIASES.get(following[1]))
+    }
+
+
 def skill_set(value: str) -> set[str]:
     vocabulary = load_vocabulary()
     return {
@@ -239,6 +300,20 @@ def skill_set(value: str) -> set[str]:
         for match in vocabulary.pattern.finditer(value)
         if (term := normalized(match[0]))
     }
+
+
+def negative_skills(value: str) -> set[str]:
+    return {
+        skill
+        for clause in CLAUSE_BREAK.split(value)
+        if (negative := NEGATION.search(clause))
+        for skill in skill_set(clause[negative.end() :])
+    }
+
+
+def uncertain_years(value: str) -> set[str]:
+    alternatives = ALTERNATE_YEARS.findall(value)
+    return set(UNCERTAIN_YEAR.findall(value)) | {year for pair in alternatives for year in pair}
 
 
 def matches_language(text: str, expected: str) -> bool:
@@ -280,12 +355,28 @@ def matches_language(text: str, expected: str) -> bool:
 
 def claim_issues(text: str, evidence: str, *, original: str = "", faithful: bool = False) -> bool:
     support, proposal = normalized(evidence), normalized(text)
-    if numbers(text) - numbers(evidence):
+    if numbers(text) - numbers(evidence) or measures(text) - measures(evidence):
         return True
-    if any(not known(normalized(term[0]), support, EQUIVALENTS) for term in TERMS.finditer(text)):
+    if set(YEAR_RANGE.findall(proposal)) - set(YEAR_RANGE.findall(support)):
         return True
-    if any(known(word, support + " " + normalized(original)) for word in ASSIST) and not any(
-        known(word, proposal) for word in ASSIST
+    if (uncertain_years(support) & numbers(text)) - uncertain_years(proposal):
+        return True
+    if (
+        THIRD_PARTY.search(support)
+        and not FIRST_PERSON.search(support)
+        and (FIRST_PERSON.search(proposal) or not THIRD_PARTY.search(proposal))
+    ):
+        return True
+    if REVIEW_ACTION.search(support):
+        for skill in skill_set(proposal):
+            attribute = rf"(?<!\w){re.escape(normalized(skill))}\s+{PRODUCT}\b"
+            if re.search(attribute, proposal) and not re.search(attribute, support):
+                return True
+    roles = paraphrase_form(evidence)
+    if any(not known(normalized(term[0]), roles, EQUIVALENTS) for term in TERMS.finditer(text)):
+        return True
+    if any(known(word, roles + " " + paraphrase_form(original)) for word in ASSIST) and not any(
+        known(word, paraphrase_form(text)) for word in ASSIST
     ):
         return True
     if any(
@@ -298,10 +389,14 @@ def claim_issues(text: str, evidence: str, *, original: str = "", faithful: bool
         faithful and skill_set(normalized(original)) - output_skills
     ):
         return True
+    if negative_skills(proposal) != negative_skills(support) & output_skills:
+        return True
     if Counter(PLACEHOLDER.findall(text)) != Counter(PLACEHOLDER.findall(original)):
         return True
     if faithful and (
         numbers(original) != numbers(text)
+        or measures(original) != measures(text)
+        or set(YEAR_RANGE.findall(normalized(original))) != set(YEAR_RANGE.findall(proposal))
         or {normalized(n) for n in NAME.findall(original) if n not in COMMON}
         - {normalized(n) for n in NAME.findall(text)}
     ):
@@ -310,8 +405,9 @@ def claim_issues(text: str, evidence: str, *, original: str = "", faithful: bool
 
 
 def lexically_supported(text: str, evidence: str) -> bool:
-    support = normalized(evidence)
-    words = set(WORD.findall(normalized(PLACEHOLDER.sub("", text)))) - CONNECTORS
+    support = paraphrase_form(evidence)
+    proposal = paraphrase_form(PLACEHOLDER.sub("", text))
+    words = set(WORD.findall(proposal)) - CONNECTORS
     return all(
         known(word, support, VOCABULARY_EQUIVALENTS)
         or (len(word) > 3 and word.endswith("s") and known(word[:-1], support))
@@ -334,12 +430,21 @@ def grounded(
         return False
     if target and all(q.source_id != target for q in rewrite.evidence):
         return False
+    proposed_numbers = numbers(rewrite.text)
     for quote in rewrite.evidence:
+        reference = normalized(quote.quote)
         for line in sources[quote.source_id].splitlines():
-            if quote.quote in line and NEGATION.search(line) and not NEGATION.search(quote.quote):
+            if quote.quote not in line:
+                continue
+            context = normalized(line)
+            if NEGATION.search(line) and not NEGATION.search(quote.quote):
                 return False
-            if quote.quote in line and any(known(word, normalized(line)) for word in ASSIST):
-                if not any(known(word, normalized(rewrite.text)) for word in ASSIST):
+            if THIRD_PARTY.search(context) and not THIRD_PARTY.search(reference):
+                return False
+            if (uncertain_years(context) & proposed_numbers) - uncertain_years(reference):
+                return False
+            if any(known(word, paraphrase_form(line)) for word in ASSIST):
+                if not any(known(word, paraphrase_form(rewrite.text)) for word in ASSIST):
                     return False
     evidence = " ".join(q.quote for q in rewrite.evidence)
     return lexically_supported(rewrite.text, evidence) and not claim_issues(

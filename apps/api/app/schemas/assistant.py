@@ -6,11 +6,12 @@ from uuid import UUID
 from pydantic import Field, StrictBool, StringConstraints, field_validator, model_validator
 
 from app.schemas.cv import Input, Versioned
+from app.schemas.matching import SkillName
 from apps.ml.llm_assistant.review import Feature, Text
 
-Short = Annotated[str, StringConstraints(strip_whitespace=True, max_length=160)]
+Short = Annotated[str, StringConstraints(strip_whitespace=True, max_length=255)]
 Instruction = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1800)]
-Description = Annotated[str, StringConstraints(strip_whitespace=True, max_length=8000)]
+Description = Annotated[str, StringConstraints(strip_whitespace=True, max_length=12000)]
 
 
 class Generate(Input):
@@ -27,6 +28,8 @@ class Generate(Input):
     facts: Instruction = ""
     job_title: Short = ""
     job_description: Description = ""
+    required_skills: tuple[SkillName, ...] = Field((), max_length=40)
+    optional_skills: tuple[SkillName, ...] = Field((), max_length=40)
     consent: StrictBool = False
     regenerate: bool = False
 
@@ -54,6 +57,8 @@ class Generate(Input):
             raise ValueError("Enter a chat message.")
         if self.feature not in {"ats", "tailor"} and self.job_description:
             raise ValueError("Job descriptions are used for job-related features only.")
+        if (self.required_skills or self.optional_skills) and not self.job_description:
+            raise ValueError("Enter the job description for these skills.")
         return self
 
 

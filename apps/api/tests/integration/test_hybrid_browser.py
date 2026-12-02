@@ -90,6 +90,20 @@ def test_matching_browser(browser_api: str, width: int, height: int, compare: bo
                     "href", f"/dashboard/cvs/{second}/edit"
                 )
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            if not compare:
+                page.get_by_role("link", name="Tailor this CV").click()
+                assistant_page = page.locator(".ca-page")
+                expect(assistant_page.get_by_role("heading", name="CV Assistant")).to_be_visible()
+                expect(assistant_page.get_by_label("Saved CV")).to_have_value(first)
+                expect(assistant_page.get_by_label("Feature")).to_have_value("tailor")
+                expect(assistant_page.get_by_label("Job description")).to_have_value(
+                    "Build data reports.\nRequired skills: Python"
+                )
+                carried = assistant_page.get_by_text("From Job Matching.", exact=False)
+                expect(carried).to_contain_text("SQL")
+                generate = assistant_page.get_by_role("button", name="Generate suggestions")
+                expect(generate).to_be_disabled()
         finally:
+            context.unroute_all(behavior="wait")
             context.close()
             browser.close()

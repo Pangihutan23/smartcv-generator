@@ -139,6 +139,10 @@ class ItemCreate(Versioned):
         return self
 
 
+class ItemVisibility(Versioned):
+    is_visible: bool
+
+
 class ItemUpdate(Versioned):
     manual: ManualContent | None = None
     display_override: DisplayOverride | None = None

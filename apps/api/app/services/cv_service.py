@@ -82,6 +82,10 @@ def children(db, table, cv, section_id=None, *, section_ids=None):
     return [dict(row) for row in db.execute(statement.order_by(table.c.display_order)).mappings()]
 
 
+def item_visible(item: dict) -> bool:
+    return item["display_override"].get("is_hidden") is not True
+
+
 def detail(db, cv, *, visible_only=False):
     results = children(db, sections, cv)
     if visible_only:
@@ -90,6 +94,8 @@ def detail(db, cv, *, visible_only=False):
     if results:
         visible_ids = [section["id"] for section in results] if visible_only else None
         for item in children(db, items, cv, section_ids=visible_ids):
+            if visible_only and not item_visible(item):
+                continue
             item.pop("user_id")
             grouped[item["section_id"]].append(item)
     for section in results:

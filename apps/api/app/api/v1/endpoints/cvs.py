@@ -14,6 +14,7 @@ from app.schemas.cv import (
     Duplicate,
     ItemCreate,
     ItemUpdate,
+    ItemVisibility,
     ListOptions,
     PersonalDetails,
     PickerOptions,
@@ -208,6 +209,30 @@ def update_item(
 ) -> dict:
     cv = service.get_cv(db, user_id, cv_id, data.expected_revision)
     return content.update_item(db, cv, service.child(db, items, cv, item_id), data)
+
+
+@router.patch("/cvs/{cv_id}/items/{item_id}/visibility")
+def item_visibility(
+    cv_id: UUID,
+    item_id: UUID,
+    db: DatabaseSession,
+    user_id: CurrentUserID,
+    data: ItemVisibility,
+) -> dict:
+    cv = service.get_cv(db, user_id, cv_id, data.expected_revision)
+    item = service.child(db, items, cv, item_id)
+    section = service.child(db, sections, cv, item["section_id"])
+    if section["section_type"] == "summary":
+        raise service.InvalidCV
+    if service.item_visible(item) == data.is_visible:
+        return service.detail(db, cv)
+    override = dict(item["display_override"])
+    if data.is_visible:
+        override.pop("is_hidden", None)
+    else:
+        override["is_hidden"] = True
+    service.update_child(db, items, cv, item_id, display_override=override)
+    return service.finish(db, cv)
 
 
 @router.delete("/cvs/{cv_id}/items/{item_id}")

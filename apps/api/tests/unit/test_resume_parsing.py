@@ -100,6 +100,22 @@ def test_pdf_multipage_and_wrong_reference() -> None:
         extract_document("pdf", data, Limits(pdf_pages=2))
 
 
+@pytest.mark.parametrize("dual_column", [False, True])
+def test_pdf_column_text_and_page_evidence(dual_column):
+    with pymupdf.open() as pdf:
+        page = pdf.new_page()
+        page.insert_text((45, 66), "Keahlian Teknis\nPython, SQL")
+        page.insert_text((307, 66 if dual_column else 132), "Pendidikan\nUniversitas Demo")
+        page.insert_text((45, 210), "Keahlian Teknis\nC++")
+        document = extract_document("pdf", pdf.tobytes(), Limits())
+    lines, _, _ = detect_sections(document)
+    found = extract_skills(lines, load_vocabulary())
+    assert {skill.values.get("name") for skill in found} >= {"Python", "SQL", "C++"}
+    assert all(
+        ref.page == 1 and valid_evidence(document, ref) for skill in found for ref in skill.evidence
+    )
+
+
 @pytest.mark.parametrize("kind,data", [("pdf", b"%PDF-1.7\nbroken"), ("docx", b"PK\x03\x04broken")])
 def test_corrupt_documents(kind: str, data: bytes) -> None:
     with pytest.raises(ParseError) as caught:

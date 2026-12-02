@@ -5,8 +5,12 @@ import re
 from collections.abc import AsyncIterator
 from contextlib import aclosing
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, time, timedelta
+from email.utils import parsedate_to_datetime
+from math import ceil
 from typing import Protocol
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 from anyio import fail_after
@@ -26,6 +30,10 @@ class AssistantUnavailable(ApplicationError):
     status, code = 503, "assistant_unavailable"
     message = "The existing writing provider is unavailable. Try again later."
 
+    def __init__(self, upstream_status: int | None = None):
+        self.upstream_status = upstream_status
+        super().__init__(self.message)
+
 
 class AssistantBusy(ApplicationError):
     status, code = 429, "assistant_busy"
@@ -35,6 +43,81 @@ class AssistantBusy(ApplicationError):
 class AssistantTimeout(ApplicationError):
     status, code = 504, "assistant_timeout"
     message = "The writing provider did not respond in time."
+
+
+class AssistantQuota(AssistantBusy):
+    code = "assistant_provider_quota"
+
+    def __init__(self, reason: str, retry_after: int):
+        self.reason = reason
+        self.retry_after = retry_after
+        self.message = (
+            "The provider's daily quota is exhausted. Try again after it resets."
+            if reason == "daily"
+            else f"The provider is rate limiting requests. Try again in {retry_after} seconds."
+        )
+        super().__init__(self.message)
+
+
+def daily_reset_delay(now: datetime) -> int:
+    try:
+        pacific = ZoneInfo("America/Los_Angeles")
+    except ZoneInfoNotFoundError:
+        return 86400
+    tomorrow = now.astimezone(pacific).date() + timedelta(days=1)
+    reset = datetime.combine(tomorrow, time.min, tzinfo=pacific)
+    return max(1, ceil((reset.astimezone(UTC) - now).total_seconds()))
+
+
+def quota_error(header: str, body: bytes, now: datetime) -> AssistantQuota:
+    delay = 0
+    try:
+        if re.fullmatch(r"[0-9]{1,9}", header):
+            delay = int(header)
+        elif header:
+            when = parsedate_to_datetime(header)
+            delay = ceil((when.replace(tzinfo=when.tzinfo or UTC) - now).total_seconds())
+    except (ValueError, TypeError, OverflowError):
+        pass
+    try:
+        payload = json.loads(body)
+        error = payload.get("error") if isinstance(payload, dict) else None
+        details = error.get("details") if isinstance(error, dict) else None
+    except (ValueError, RecursionError):
+        details = None
+    identifiers = []
+    for detail in details if isinstance(details, list) else ():
+        if not isinstance(detail, dict):
+            continue
+        kind = detail.get("@type")
+        if kind == "type.googleapis.com/google.rpc.RetryInfo":
+            match = re.fullmatch(r"([0-9]{1,9})(?:\.([0-9]{1,9}))?s", str(detail.get("retryDelay")))
+            if match:
+                delay = max(delay, int(match[1]) + bool(match[2] and int(match[2])))
+        elif kind == "type.googleapis.com/google.rpc.QuotaFailure":
+            violations = detail.get("violations")
+            identifiers.extend(
+                str(entry.get("quotaId", "")).lower()
+                for entry in (violations if isinstance(violations, list) else ())
+                if isinstance(entry, dict)
+            )
+    reason = "unknown"
+    if any("perday" in ident for ident in identifiers):
+        reason, delay = "daily", max(delay, daily_reset_delay(now))
+    elif any("perminute" in ident and "token" in ident for ident in identifiers):
+        reason = "tokens_per_minute"
+    elif any("perminute" in ident and "request" in ident for ident in identifiers):
+        reason = "requests_per_minute"
+    return AssistantQuota(reason, delay if delay > 0 else 60)
+
+
+async def read_quota(response: httpx.Response) -> AssistantQuota:
+    body = bytearray()
+    async for block in response.aiter_bytes(chunk_size=4096):
+        body.extend(block)
+        if len(body) >= 16384:
+            break
+    return quota_error(response.headers.get("Retry-After", ""), bytes(body), datetime.now(UTC))
 
 
 class AssistantMalformed(ApplicationError):
@@ -129,6 +212,8 @@ class ChatProvider:
                         "POST", self.endpoint, headers=headers, params=params, json=payload
                     ) as response:
                         if response.status_code == 429:
+                            if self.external:
+                                raise await read_quota(response)
                             raise AssistantBusy
                         response.raise_for_status()
                         if self.streaming:
@@ -149,6 +234,8 @@ class ChatProvider:
                             yield parsed["choices"][0]["message"]["content"]
         except (httpx.TimeoutException, TimeoutError):
             raise AssistantTimeout from None
+        except httpx.HTTPStatusError as error:
+            raise AssistantUnavailable(error.response.status_code) from None
         except httpx.HTTPError:
             raise AssistantUnavailable from None
         except (ValueError, KeyError, TypeError, IndexError):

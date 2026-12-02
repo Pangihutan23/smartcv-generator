@@ -5,6 +5,7 @@
   --ws-bg: #f7f7fb;
   --ws-white: #fff;
   --ws-line: #dedce8;
+  --ws-control: #817993;
   --ws-fg: #201b34;
   --ws-muted: #57546a;
   --ws-success: #17654f;
@@ -54,6 +55,10 @@
 .ws-auth-stage :is(a,button,input):focus-visible,
 .ws-menu [role="menuitem"]:focus-visible,
 .ws-toasts button:focus-visible { outline: 2px solid var(--ws-focus); outline-offset: 3px; }
+.ws-shell :is(input,select,textarea):not([type="checkbox"],[type="radio"]):not(:disabled),
+.ws-auth-stage input:not(:disabled) { border-color: var(--ws-control); }
+.ws-shell :is(input,textarea)::placeholder,
+.ws-auth-stage input::placeholder { color: var(--ws-muted); opacity: 1; }
 .ws-sidebar {
   display: flex; flex-direction: column; position: sticky; top: 0; height: 100dvh;
   background: #fff; border-right: 1px solid var(--ws-line); padding: 22px 13px 14px;
@@ -236,7 +241,8 @@
 .ws-repo-controls select { min-height: 45px; }
 .ws-repository .repo-search input { max-width: 100%; }
 .ws-repository .repo-content-block { margin: 0 0 24px; }
-.ws-repository :is(.repo-search,.repo-entry-card,.repo-category-card) { border-color: var(--ws-line); }
+.ws-repository :is(.repo-entry-card,.repo-category-card) { border-color: var(--ws-line); }
+.ws-repository .repo-search, .ws-shell .cv-search { border-color: var(--ws-control); }
 .ws-repository .repo-empty { min-height: 150px; }
 
 .ws-account-page { max-width: 950px; }
@@ -253,7 +259,7 @@
 .ws-settings-list .ws-text-link { display: inline-block; margin-top: 8px; }
 .ws-password-form { margin-top: 14px; }
 .ws-password-field { display: grid; gap: 5px; min-width: 0; font-size: .875rem; font-weight: 660; }
-.ws-password-control { display: flex; align-items: stretch; border: 1px solid var(--ws-line); border-radius: 8px; background: #fff; }
+.ws-password-control { display: flex; align-items: stretch; border: 1px solid var(--ws-control); border-radius: 8px; background: #fff; }
 .ws-password-control input { min-width: 0; flex: 1; background: transparent; padding: 9px 10px; font-weight: 450; color: var(--ws-fg); }
 .ws-password-control input:focus-visible { outline-offset: -2px; }
 .ws-password-control button { display: grid; place-items: center; flex: none; min-width: 42px; cursor: pointer; color: var(--ws-muted); border-radius: 6px; }

@@ -10,6 +10,7 @@ import { useCVList, useWorkspace } from "../../cvs/cv-session";
 import { ApiError, message } from "../../repository/repository-api";
 import { Modal } from "../../repository/repository-ui";
 import { ActionButton, PageTitle, Skeleton } from "../../workspace-ui";
+import { jobHandoffKey, type JobHandoff, type JobInput } from "../job-matching/matching-api";
 import {
   ROOT, cvRoute, features, generate, stages, type Context, type ConversationMessage, type Feature,
   type History, type ProviderConfig, type Result, type Saved, type Stage, type Suggestion,
@@ -75,7 +76,7 @@ function SuggestionCard({ proposal, stale, busy, onAccept, onReject, onCopy, onF
   </article>;
 }
 
-function Workbench({ id, provider }: { id: string; provider: ProviderConfig | undefined }) {
+function Workbench({ id, provider, jobInput }: { id: string; provider: ProviderConfig | undefined; jobInput?: JobInput }) {
   const { api, auth } = useWorkspace();
   const client = useQueryClient();
   const contextKey = ["assistant-context", id];
@@ -87,7 +88,7 @@ function Workbench({ id, provider }: { id: string; provider: ProviderConfig | un
   const [showHistory, setShowHistory] = useState(false);
   const history = useQuery({ queryKey: historyKey, enabled: showHistory, gcTime: 0,
     queryFn: ({ signal }) => auth.request<History[]>(route + "/history?limit=20&offset=" + historyOffset, { signal }) });
-  const [feature, setFeature] = useState<Feature>("summary");
+  const [feature, setFeature] = useState<Feature>(jobInput ? "tailor" : "summary");
   const [language, setLanguage] = useState<"id" | "en">();
   const [length, setLength] = useState("standard");
   const [style, setStyle] = useState("professional");
@@ -95,8 +96,9 @@ function Workbench({ id, provider }: { id: string; provider: ProviderConfig | un
   const [input, setInput] = useState("");
   const [lastMessage, setLastMessage] = useState("");
   const [facts, setFacts] = useState("");
-  const [jobTitle, setJobTitle] = useState("");
-  const [job, setJob] = useState("");
+  const [jobTitle, setJobTitle] = useState(jobInput?.job_title ?? "");
+  const [job, setJob] = useState(jobInput?.job_description ?? "");
+  const [jobSkills, setJobSkills] = useState(jobInput);
   const [consent, setConsent] = useState(false);
   const [report, setReport] = useState<Result>();
   const [conversation, setConversation] = useState<ConversationMessage[]>([]);
@@ -146,6 +148,8 @@ function Workbench({ id, provider }: { id: string; provider: ProviderConfig | un
         cv_id: id, expected_revision: cv.revision, feature, language: language ?? cv.language,
         item_id: target || undefined, message: content, facts, job_title: jobFeature ? jobTitle : "",
         job_description: jobFeature ? job : "", consent, length, style, regenerate: retry,
+        required_skills: jobFeature ? jobSkills?.required_skills : undefined,
+        optional_skills: jobFeature ? jobSkills?.optional_skills : undefined,
       }, Boolean(provider?.streaming), abort.signal, setStage);
       if (abort.signal.aborted) return;
       setReport(result);
@@ -272,12 +276,16 @@ function Workbench({ id, provider }: { id: string; provider: ProviderConfig | un
             </label>
           </>}
           {jobFeature && <>
-            <label className="ca-field">Job title <input value={jobTitle} maxLength={160} onChange={(event) => { setJobTitle(event.target.value); setConsent(false); }} /></label>
+            <label className="ca-field">Job title <input value={jobTitle} maxLength={255} onChange={(event) => { setJobTitle(event.target.value); setConsent(false); }} /></label>
             <label className="ca-field">Job description
-              <textarea value={job} rows={4} required={feature === "tailor"} maxLength={8000}
+              <textarea value={job} rows={4} required={feature === "tailor"} maxLength={12000}
                 onChange={(event) => { setJob(event.target.value); setConsent(false); }} />
               <small>Keep the posting’s required skills on a separate line for local matching.</small>
             </label>
+            {jobSkills && <div className="ca-disclosure">
+              <p>From Job Matching. Required skills {jobSkills.required_skills.join(", ") || "—"}. Optional skills {jobSkills.optional_skills.join(", ") || "—"}.</p>
+              <button className="repo-button" type="button" onClick={() => { setJobSkills(undefined); setConsent(false); }}>Clear carried skills</button>
+            </div>}
           </>}
           <label className="ca-field">{feature === "chat" ? "Message" : "Writing instructions (optional)"}
             <textarea rows={3} ref={messageField} value={input} maxLength={1800} required={feature === "chat"}
@@ -384,7 +392,10 @@ function Workbench({ id, provider }: { id: string; provider: ProviderConfig | un
 
 export default function Assistant() {
   const { api, auth } = useWorkspace();
-  const [id, setId] = useState("");
+  const cache = useQueryClient();
+  const [handoff, setHandoff] = useState(() => cache.getQueryData<JobHandoff>(jobHandoffKey));
+  const [id, setId] = useState(handoff?.cvId ?? "");
+  useEffect(() => { cache.removeQueries({ queryKey: jobHandoffKey, exact: true }); }, [cache]);
   const list = useCVList(api);
   const provider = useQuery({ queryKey: ["assistant-config"],
     queryFn: ({ signal }) => auth.request<ProviderConfig>(ROOT + "/config", { signal }) });
@@ -392,7 +403,7 @@ export default function Assistant() {
     <PageTitle title="CV Assistant" description="Improve the wording of a saved CV and approve individual edits." />
     <section className="ca-panel ca-selector">
       <label className="ca-field">Saved CV
-        <select value={id} onChange={(event) => setId(event.target.value)}>
+        <select value={id} onChange={(event) => { setId(event.target.value); setHandoff(undefined); }}>
           <option value="">Select a saved CV</option>
           {list.data?.map((cv) => <option key={cv.id} value={cv.id}>{cv.title}</option>)}
         </select>
@@ -402,6 +413,6 @@ export default function Assistant() {
       {list.isError && <p role="alert">{message(list.error)}</p>}
       {list.data?.length === 0 && <Link className="repo-button" href="/dashboard/cvs">Create a CV</Link>}
     </section>
-    {id && <Workbench key={id} id={id} provider={provider.data} />}
+    {id && <Workbench key={id} id={id} provider={provider.data} jobInput={handoff?.job} />}
   </main>;
 }

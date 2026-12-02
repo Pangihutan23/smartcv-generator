@@ -36,7 +36,7 @@ export type Personal = Partial<Record<PersonalKey, string>>;
 export type TextContent = { title: string; subtitle: string; text: string };
 export type SnapshotField = { key: string; label: string; kind: string; value: unknown };
 export type Snapshot = TextContent & { fields: SnapshotField[] };
-export type Override = Partial<TextContent> & { hidden_fields?: string[] };
+export type Override = Partial<TextContent> & { hidden_fields?: string[]; is_hidden?: boolean };
 export type Source = { id: string; category: string };
 export type Item = {
   id: string; section_id: string; item_type: "repository" | "manual"; source_category: string | null;

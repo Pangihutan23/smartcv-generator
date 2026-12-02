@@ -1,22 +1,130 @@
 """Grounding, redaction and provider behavior with deterministic text fixtures."""
 
 import json
+from datetime import UTC, datetime
+from uuid import uuid4
 
 import anyio
 import httpx
 import pytest
 from pydantic import ValidationError
+from scripts.audit_cv_assistant import evaluate_corpus
 
 from app.core.config import Settings
+from app.schemas.assistant import Generate
 from app.services.assistant_provider import (
     AssistantMalformed,
+    AssistantQuota,
+    ChatProvider,
     Usage,
     configured_provider,
     gemini_schema,
     generate,
     google_chunks,
+    quota_error,
 )
+from app.services.cv_assistant import prepare
 from apps.ml.llm_assistant.review import Redactor, Rewrite, grounded, parse_draft
+
+
+def test_final_grounding_corpus():
+    rows = evaluate_corpus()
+    assert len(rows) == 32
+    assert [row for row in rows if row["accepted"] != (row["label"] == "supported")] == []
+
+
+def test_release_grounding_corpus():
+    rows = evaluate_corpus(release=True)
+    assert len(rows) >= 60
+    assert [row for row in rows if row["accepted"] != (row["label"] == "supported")] == []
+    assert sum(not row["valid_evidence"] for row in rows) == 2
+
+
+def test_quota_parsing_and_transport_never_retries_external_429(monkeypatch):
+    now = datetime(2026, 12, 2, 0, 0, tzinfo=UTC)
+    assert quota_error("Wed, 02 Dec 2026 00:02:00 GMT", b"", now).retry_after == 120
+    assert quota_error("", b"invalid", now).reason == "unknown"
+    body = {
+        "error": {
+            "message": "synthetic-private-provider-detail",
+            "details": [
+                {
+                    "@type": "type.googleapis.com/google.rpc.QuotaFailure",
+                    "violations": [{"quotaId": "TokensPerMinutePerProject"}],
+                },
+                {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "12.3s"},
+            ],
+        }
+    }
+    error = quota_error("2", json.dumps(body).encode(), now)
+    assert (error.reason, error.retry_after) == ("tokens_per_minute", 13)
+    body["error"]["details"][0]["violations"][0]["quotaId"] = "RequestsPerDayPerProject"
+    daily = quota_error("2", json.dumps(body).encode(), now)
+    assert daily.reason == "daily" and daily.retry_after >= 13
+
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(429, headers={"Retry-After": "14"}, json=body)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **_: client)
+    adapter = ChatProvider("Google Gemini", "fixture", "https://example.org", "synthetic-key")
+
+    async def check():
+        with pytest.raises(AssistantQuota) as raised:
+            _ = [part async for part in generate(adapter, "summary", "{}")]
+        assert raised.value.reason == "daily"
+        assert "synthetic-private-provider-detail" not in str(raised.value)
+
+    anyio.run(check)
+    assert len(requests) == 1
+
+
+def test_configured_local_transport_returns_structured_draft(monkeypatch):
+    draft = {"reply": "Please clarify.", "suggestions": [], "questions": [], "recommendations": []}
+
+    def respond(request):
+        assert "x-goog-api-key" not in request.headers
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(draft)}}]})
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **_: client)
+    adapter = ChatProvider("Local", "fixture", "http://127.0.0.1:9000", "", False, False)
+
+    async def check():
+        events = [part async for part in generate(adapter, "summary", "{}")]
+        assert len(events) == 1 and events[0].reply == draft["reply"]
+
+    anyio.run(check)
+
+
+def test_redacts_contact_before_cutting_provider_excerpt():
+    cv_id, item_id, section_id = uuid4(), uuid4(), uuid4()
+    value = "p" * 5982 + " synthetic-contact@example.org"
+    snapshot = {
+        "sections": [
+            {
+                "id": section_id,
+                "section_type": "repository",
+                "title": "Project",
+                "settings": {},
+                "items": [
+                    {
+                        "id": item_id,
+                        "source_category": "projects",
+                        "display_override": {},
+                        "content_snapshot": {"text": value, "fields": []},
+                    }
+                ],
+            }
+        ]
+    }
+    data = Generate(cv_id=cv_id, expected_revision=1, feature="summary")
+    *_, sources, _ = prepare(snapshot, data, Redactor())
+    assert "synthetic-contact" not in sources["s1"]
+    assert "[PRIVATE_1]" in sources["s1"]
 
 
 def draft(text, source="s1", quote="Membantu membuat laporan dengan Python."):

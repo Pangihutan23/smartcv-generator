@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import AsyncIterator, Generator
+from contextlib import closing
 from functools import lru_cache
 from threading import BoundedSemaphore
 
@@ -12,7 +13,7 @@ from starlette.concurrency import iterate_in_threadpool, run_in_threadpool
 from starlette.requests import ClientDisconnect
 from starlette.responses import StreamingResponse
 
-from app.api.deps import CurrentUserID, DatabaseSession
+from app.api.deps import CurrentUserID, DatabaseSession, require_json_content
 from app.core.exceptions import ApplicationError, error_response
 from app.schemas.matching import AnalyzeCV, CompareCVs, MatchingJob
 from app.services.cv_matching import load_candidates
@@ -83,6 +84,7 @@ async def read_request[T: MatchingJob](request: Request, model: type[T]) -> T:
     length = request.headers.get("content-length", "")
     if length.isdecimal() and int(length) > BODY_LIMIT:
         raise JobTooLarge
+    require_json_content(request)
     data = bytearray()
     try:
         with fail_after(20):
@@ -130,9 +132,10 @@ async def streaming(steps: Generator[str | dict, None, None]) -> AsyncIterator[b
 
 
 def resolve(steps: Generator[str | dict, None, None]) -> dict:
-    for step in steps:
-        if isinstance(step, dict):
-            return step
+    with closing(steps):
+        for step in steps:
+            if isinstance(step, dict):
+                return step
     raise MatchUnavailable
 
 

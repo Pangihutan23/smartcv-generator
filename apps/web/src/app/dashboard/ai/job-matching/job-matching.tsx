@@ -1,14 +1,15 @@
 
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { GitCompareArrows, SearchCheck } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useCVList, useWorkspace } from "../../cvs/cv-session";
 import { message } from "../../repository/repository-api";
 import { ActionButton, PageTitle, Skeleton } from "../../workspace-ui";
-import { analyzeJob, stages, type Component, type Match, type MatchReport, type ModelStatus, type Stage } from "./matching-api";
+import { analyzeJob, jobHandoffKey, stages, type Component, type JobHandoff, type JobInput,
+  type Match, type MatchReport, type ModelStatus, type Stage } from "./matching-api";
 
 const labels: Record<Component, string> = {
   semantic: "Semantic similarity", skill: "Skill compatibility", lexical: "Lexical similarity",
@@ -26,7 +27,7 @@ function SkillList({ title, values }: { title: string; values: string[] }) {
   </div>;
 }
 
-function MatchCard({ match, report }: { match: Match; report: MatchReport }) {
+function MatchCard({ match, report, onAssistant }: { match: Match; report: MatchReport; onAssistant: () => void }) {
   const uncertain = new Set([
     ...report.requirements.uncertain_required, ...report.requirements.uncertain_optional,
   ].map((skill) => skill.toLowerCase()));
@@ -85,11 +86,13 @@ function MatchCard({ match, report }: { match: Match; report: MatchReport }) {
       </div>}
     </section>
     <div className="jm-links"><Link href={"/dashboard/cvs/" + match.cv_id + "/edit"} className="repo-button">Open CV editor</Link>
+      <Link href="/dashboard/ai/cv-assistant" className="repo-button" onNavigate={onAssistant}>Tailor this CV</Link>
       <Link href="/dashboard/repository" className="repo-button">My Repository</Link></div>
   </article>;
 }
 
 export default function JobMatching() {
+  const cache = useQueryClient();
   const { auth, api, user } = useWorkspace();
   const [mode, setMode] = useState<"single" | "compare">("single");
   const [selected, setSelected] = useState<string[]>([]);
@@ -97,7 +100,8 @@ export default function JobMatching() {
   const [description, setDescription] = useState("");
   const [required, setRequired] = useState("");
   const [optional, setOptional] = useState("");
-  const [report, setReport] = useState<MatchReport>();
+  const [completed, setCompleted] = useState<{ report: MatchReport; job: JobInput }>();
+  const report = completed?.report;
   const [error, setError] = useState("");
   const [stage, setStage] = useState<Stage>();
   const controller = useRef<AbortController>(null);
@@ -130,13 +134,15 @@ export default function JobMatching() {
     }
     const active = new AbortController();
     controller.current = active;
-    setReport(undefined);
+    setCompleted(undefined);
     setStage("loading_cv");
     try {
-      setReport(await analyzeJob(auth, selection, {
+      const job = {
         job_title: title.trim(), job_description: description.trim(),
         required_skills: requiredSkills, optional_skills: optionalSkills,
-      }, active.signal, setStage));
+      };
+      const result = await analyzeJob(auth, selection, job, active.signal, setStage);
+      setCompleted({ report: result, job });
     } catch (failure) {
       if (!active.signal.aborted) setError(message(failure));
     } finally {
@@ -145,7 +151,7 @@ export default function JobMatching() {
     }
   }
 
-  return <section className="jm-page">
+  return <main className="jm-page">
     <PageTitle title="Job Matching" description="Compare the content saved in your selected CVs with a job description."
       action={<Link className="repo-button" href="/dashboard/cvs">My CVs</Link>} />
     <form onSubmit={(event) => void submit(event)} className="jm-form">
@@ -222,7 +228,8 @@ export default function JobMatching() {
             <td>{match.experience[0]?.quote || "—"}</td></tr>)}</tbody>
         </table>
       </div>}
-      {report.results.map((match) => <MatchCard key={match.cv_id} match={match} report={report} />)}
+      {report.results.map((match) => <MatchCard key={match.cv_id} match={match} report={report}
+        onAssistant={() => cache.setQueryData<JobHandoff>(jobHandoffKey, { cvId: match.cv_id, job: completed.job })} />)}
     </section>}
-  </section>;
+  </main>;
 }
