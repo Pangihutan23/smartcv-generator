@@ -171,3 +171,271 @@ TEMPLATES = {
         ),
     )
 }
+
+
+def gallery_template(
+    key,
+    name,
+    description,
+    category,
+    colors,
+    *,
+    regions,
+    primary,
+    placements,
+    shape="circle",
+    columns=2,
+    body_size=13,
+    heading_font="Arial",
+    meters=False,
+    tinted=False,
+):
+    paper, header, sidebar, accent, ink, muted, heading, rule = colors
+    result = template(
+        key,
+        name,
+        description,
+        category,
+        heading_font,
+        "Arial",
+        (ink, muted, accent, rule, paper),
+        24,
+        29,
+        "gallery",
+        columns=columns,
+    )
+    result["typography"]["body_size"] = body_size
+    result["typography"]["line_height"] = 1.42
+    result["print"]["margins_mm"] = dict.fromkeys(("top", "right", "bottom", "left"), 12)
+    result["design"] = {
+        "regions": regions,
+        "primary": primary,
+        "placements": placements,
+        "portrait_shape": shape,
+        "meters": meters,
+        "uses_sidebar_color": "sidebar" in regions or tinted,
+        "tinted_column": tinted,
+        "colors": {
+            "paper": paper,
+            "header": header,
+            "sidebar": sidebar,
+            "accent": accent,
+            "ink": ink,
+            "muted": muted,
+            "heading": heading,
+            "rule": rule,
+        },
+    }
+    return result
+
+
+for definition in (
+    gallery_template(
+        "classic-dark-sidebar",
+        "Classic Dark Sidebar",
+        "Deep teal side panel, rounded labels and a prominent portrait.",
+        "Sidebar",
+        ("#f8f7f2", "#f8f7f2", "#21373b", "#2a5053", "#16292d", "#465b5c", "#20393b", "#92a7a2"),
+        regions=("header", "sidebar", "main", "footer"),
+        primary="main",
+        placements=dict.fromkeys(("personal", "education", "skills", "languages"), "sidebar"),
+    ),
+    gallery_template(
+        "corporate-navy-header",
+        "Corporate Navy Header",
+        "Navy masthead with an inset portrait and a full-width introduction.",
+        "Corporate",
+        ("#ffffff", "#173354", "#f4f7fa", "#26557d", "#172535", "#46566a", "#244b72", "#b9c8d6"),
+        regions=("header", "left", "right", "footer"),
+        primary="left",
+        placements={
+            "personal": "header",
+            "summary": "header",
+            **dict.fromkeys(("skills", "education", "custom", "languages"), "right"),
+        },
+        tinted=True,
+    ),
+    gallery_template(
+        "modern-teal-geometric",
+        "Modern Teal Geometric",
+        "Angular charcoal masthead, centered portrait and compact skill indicators.",
+        "Geometric",
+        ("#fbfcfb", "#23292d", "#eef5f4", "#007b77", "#1b2a2c", "#43595b", "#175752", "#a2ccc5"),
+        regions=("header", "left", "right", "footer"),
+        primary="left",
+        placements={
+            "personal": "header",
+            **dict.fromkeys(("education", "skills", "languages"), "right"),
+        },
+        shape="rounded",
+        meters=True,
+        tinted=True,
+    ),
+    gallery_template(
+        "minimalist-two-column",
+        "Minimalist Two-Column",
+        "White space, fine ink rules and a right-aligned circular portrait.",
+        "Minimal",
+        ("#ffffff", "#ffffff", "#f5f5f4", "#262626", "#181818", "#555452", "#242424", "#545454"),
+        regions=("header", "left", "right", "footer"),
+        primary="left",
+        placements=dict.fromkeys(("education", "skills", "custom", "languages"), "right"),
+    ),
+    gallery_template(
+        "warm-timeline-cards",
+        "Warm Timeline Cards",
+        "Warm masthead and outlined cards connected by a single timeline.",
+        "Timeline",
+        ("#fffaf4", "#8c6958", "#f1dfd0", "#9c5427", "#30241e", "#675247", "#523628", "#b48d70"),
+        regions=("header", "main", "footer"),
+        primary="main",
+        placements={},
+        columns=1,
+    ),
+    gallery_template(
+        "charcoal-yellow-sidebar",
+        "Charcoal Yellow Sidebar",
+        "Graphite sidebar, golden labels and diagonal corner accents.",
+        "Sidebar",
+        ("#fcfcfa", "#fcfcfa", "#232a30", "#dfb94c", "#202d35", "#475661", "#263744", "#a3a9ad"),
+        regions=("header", "sidebar", "main", "footer"),
+        primary="main",
+        placements=dict.fromkeys(("personal", "languages"), "sidebar"),
+    ),
+    gallery_template(
+        "professional-blue-header",
+        "Professional Blue Header",
+        "Blue identity band with a centered portrait and separated content columns.",
+        "Professional",
+        ("#ffffff", "#153c76", "#edf2fa", "#285997", "#172844", "#49607a", "#1f4681", "#9bafd0"),
+        regions=("header", "left", "right", "footer"),
+        primary="right",
+        placements={
+            "personal": "header",
+            "summary": "header",
+            **dict.fromkeys(("skills", "education", "languages"), "left"),
+        },
+    ),
+    gallery_template(
+        "premium-yellow-timeline",
+        "Premium Yellow Timeline",
+        "D-shaped portrait, dark sidebar and gold markers on parallel timelines.",
+        "Timeline",
+        ("#ffffff", "#eeeeec", "#303032", "#f1b000", "#232322", "#505050", "#292927", "#90908c"),
+        regions=("header", "sidebar", "main", "footer"),
+        primary="main",
+        placements=dict.fromkeys(("personal", "education", "custom"), "sidebar"),
+        shape="d",
+        meters=True,
+    ),
+):
+    TEMPLATES[(definition["key"], definition["version"])] = definition
+
+
+def design_colors(definition):
+    if design := definition.get("design"):
+        return design["colors"]
+    return definition["palette"] | {"heading": definition["palette"]["accent"]}
+
+
+PALETTES = {
+    name: dict(
+        zip(
+            ("paper", "header", "sidebar", "accent", "ink", "muted", "heading", "rule"),
+            colors,
+            strict=True,
+        )
+    )
+    for name, colors in {
+        "Professional Navy": (
+            "#f8fafc",
+            "#173354",
+            "#203e5c",
+            "#285c91",
+            "#172735",
+            "#46576a",
+            "#254d74",
+            "#aebdcb",
+        ),
+        "Charcoal and Gold": (
+            "#fdfcf9",
+            "#ece9e1",
+            "#2d3134",
+            "#dca800",
+            "#242522",
+            "#55544e",
+            "#3e392b",
+            "#aca38e",
+        ),
+        "Forest Green": (
+            "#f8fbf5",
+            "#214a36",
+            "#1b3b2d",
+            "#386a4b",
+            "#20352a",
+            "#4d6254",
+            "#31583f",
+            "#9cb6a3",
+        ),
+        "Modern Teal": (
+            "#f6fcfb",
+            "#214a4c",
+            "#183d40",
+            "#008078",
+            "#193134",
+            "#49666a",
+            "#225956",
+            "#9abeb9",
+        ),
+        "Warm Beige": (
+            "#fffaf3",
+            "#af8c75",
+            "#61483e",
+            "#a3633f",
+            "#33251e",
+            "#654f44",
+            "#654531",
+            "#c6a58a",
+        ),
+        "Monochrome": (
+            "#ffffff",
+            "#e7e7e7",
+            "#292929",
+            "#4d4d4d",
+            "#191919",
+            "#515151",
+            "#292929",
+            "#aaaaaa",
+        ),
+        "Royal Blue": (
+            "#f8fbff",
+            "#204491",
+            "#17356d",
+            "#345eb6",
+            "#182949",
+            "#4b6082",
+            "#284c95",
+            "#a2b4d7",
+        ),
+        "Burgundy": (
+            "#fdf8f8",
+            "#6d3047",
+            "#492237",
+            "#9b4165",
+            "#392431",
+            "#654c59",
+            "#70354d",
+            "#bc9bad",
+        ),
+        "Emerald": (
+            "#f4fcf7",
+            "#126451",
+            "#114a40",
+            "#1c8469",
+            "#17382e",
+            "#466457",
+            "#1c6350",
+            "#9cbdac",
+        ),
+    }.items()
+}

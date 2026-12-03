@@ -91,7 +91,14 @@ def test_create_and_reload_each_cv_type(owner, cv_type):
 def test_document_lifecycle_and_registry(owner):
     registry = owner.call("GET", "/cv-templates")
     assert len(registry["cv_types"]) == 10
-    assert len(registry["templates"]) == 5
+    assert len(registry["templates"]) == 13
+    assert {template["key"] for template in registry["templates"][:5]} == {
+        "modern-professional",
+        "minimalist-ats",
+        "classic-professional",
+        "academic",
+        "creative-modern",
+    }
     assert len(registry["source_categories"]) == 14
     assert set(registry["languages"]) == {"id", "en"}
     ats = next(

@@ -4,6 +4,12 @@ import { ApiError, queryString } from "../repository/repository-api";
 export type Status = "draft" | "archived";
 export type Language = "id" | "en";
 export type SectionType = "personal" | "summary" | "repository" | "custom" | "manual";
+export type Region = "header" | "footer" | "left" | "right" | "sidebar" | "main";
+export type ColorName = "paper" | "header" | "sidebar" | "accent" | "ink" | "muted" | "heading" | "rule";
+export type Colors = Partial<Record<ColorName, string>>;
+export type Photo = { image?: string | null; x?: number; y?: number; zoom?: number };
+export type DesignSettings = { colors?: Colors; photo?: Photo | null };
+export type PaperSize = "A4" | "Letter";
 export type Template = {
   key: string; version: number; name: string; description: string; visual_style: string;
   layout: { columns: number; header_align: "left" | "center"; page_width_mm: number; page_height_mm: number };
@@ -13,10 +19,16 @@ export type Template = {
   palette: { ink: string; muted: string; accent: string; rule: string; paper: string };
   section_layout: string; supported_section_types: SectionType[];
   preview: { header_align: string; columns: number; section_layout: string };
+  design?: {
+    regions: Region[]; primary: Region; placements: Partial<Record<string, Region>>;
+    portrait_shape: "circle" | "rounded" | "d"; meters: boolean;
+    uses_sidebar_color: boolean; tinted_column: boolean;
+    colors: Record<ColorName, string>;
+  };
 };
 export type Margins = { top: number; right: number; bottom: number; left: number };
 export type ExportOptions = {
-  page_size: "A4" | "Letter"; include_page_numbers: boolean; print_background: boolean;
+  page_size: PaperSize; include_page_numbers: boolean; print_background: boolean;
   include_header: boolean; margins?: Margins;
 };
 export type Catalog = {
@@ -25,6 +37,7 @@ export type Catalog = {
   languages: Record<Language, string>;
   section_presets: Record<string, { type: SectionType; titles: Record<Language, string> }>;
   source_categories: Record<string, string>;
+  palettes?: Record<string, Colors>;
 };
 export const personalFields = {
   full_name: "Full name", professional_title: "Professional title", email: "Email",
@@ -44,7 +57,8 @@ export type Item = {
 };
 export type Section = {
   id: string; section_key: string; title: string; section_type: SectionType;
-  is_visible: boolean; display_order: number; settings: { category?: string }; items: Item[];
+  is_visible: boolean; display_order: number;
+  settings: { category?: string; placement?: Region }; items: Item[];
 };
 export type CVMeta = {
   title: string; cv_type: string; target_position: string | null; target_company: string | null;
@@ -53,7 +67,10 @@ export type CVMeta = {
 export type CVRow = CVMeta & {
   id: string; status: Status; revision: number; created_at: string; updated_at: string; last_saved_at: string;
 };
-export type CV = CVRow & { template: Template; sections: Section[]; personal_details_snapshot: Personal };
+export type CV = CVRow & {
+  template: Template; sections: Section[]; personal_details_snapshot: Personal;
+  design_settings?: DesignSettings & { previous_colors?: Colors };
+};
 export type Comparison =
   | { status: "missing"; previous: Snapshot }
   | { status: "changed" | "unchanged"; previous: Snapshot; latest: Snapshot; expected_revision: number; source_digest: string };
@@ -71,6 +88,14 @@ export function cvApi(api: RepositoryApi) {
       api.request("/cvs/" + id + "/render/html" + queryString({
         expected_revision, template_key: template?.key, template_version: template?.version,
       }), { signal, headers: { Accept: "text/html" } }, (response) => response.text()),
+    templateSample: (template: Template, paper: PaperSize, signal?: AbortSignal) =>
+      api.request(`/cv-templates/${template.key}/${template.version}/sample` + queryString({ paper }),
+        { signal, headers: { Accept: "text/html" } }, (response) => response.text()),
+    draftHtml: (cv: CV, design: DesignSettings, page_size: PaperSize, signal?: AbortSignal) =>
+      api.request("/cvs/" + cv.id + "/render/html", {
+        ...json("POST", { expected_revision: cv.revision, design, page_size }),
+        signal, headers: { Accept: "text/html" },
+      }, (response) => response.text()),
     exportPDF: (id: string, expected_revision: number, options: ExportOptions) =>
       api.request("/cvs/" + id + "/export/pdf", {
         ...json("POST", { ...options, expected_revision }), headers: { Accept: "application/pdf" },

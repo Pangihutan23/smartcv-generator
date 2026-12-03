@@ -12,12 +12,14 @@ import type { Catalog, Comparison, CV, CVApi, Item, Mutation, RefreshResult, Sec
 import { ContentPicker } from "./cv-content-picker";
 import { ManualDialog, OverrideDialog, PersonalDialog, RenameDialog, SettingsDialog, TemplatesDialog } from "./cv-editor-forms";
 import { ExportDialog } from "./cv-export-dialog";
+import { DesignDialog } from "./cv-design-settings";
+import { regionLabels } from "./cv-gallery";
 import { CVPreview, SnapshotBlock } from "./cv-preview";
 import { confirmNavigation, useCatalog, useCVSession } from "./cv-session";
 import { SortableList } from "./cv-sortable";
 
 type Dialog =
-  | { kind: "settings" | "personal" | "templates" | "section" | "export" }
+  | { kind: "settings" | "personal" | "templates" | "design" | "section" | "export" }
   | { kind: "rename" | "picker"; section: Section }
   | { kind: "manual"; section: Section; item?: Item }
   | { kind: "override" | "refresh"; item: Item }
@@ -150,6 +152,7 @@ function Editor({ cv, catalog, api, setUnsaved, reload }: {
         <div className="cv-shortcuts">
           <button className="cv-btn" disabled={busy} onClick={() => setDialog({ kind: "personal" })}><UserRound size={16} />Personal details</button>
           <button className="cv-btn" disabled={busy} onClick={() => setDialog({ kind: "templates" })}><LayoutTemplate size={16} />Change template</button>
+          <button className="cv-btn" disabled={busy} onClick={() => setDialog({ kind: "design" })}><Settings2 size={16} />Design settings</button>
           {section && ["repository", "custom", "manual"].includes(section.section_type) && <button className="cv-btn" disabled={busy}
             onClick={() => setDialog({ kind: "picker", section })}><ListPlus size={16} />Add content from repository</button>}
         </div>
@@ -177,6 +180,16 @@ function Editor({ cv, catalog, api, setUnsaved, reload }: {
                 onClick={() => setDialog({ kind: "remove", title: section.title, path: "/sections/" + section.id })}><Trash2 size={17} /></button>
             </div>
           </div>
+          {cv.template.design && <div className="cv-section-placement">
+            <label className="cv-field">Section placement<select disabled={busy}
+              value={section.settings.placement && cv.template.design.regions.includes(section.settings.placement)
+                ? section.settings.placement : "default"}
+              onChange={(event) => change({ method: "PATCH", path: "/sections/" + section.id,
+                data: { placement: event.target.value } }, "Section placement saved.")}>
+              <option value="default">Template default</option>
+              {cv.template.design.regions.map((region) => <option key={region} value={region}>{regionLabels[region]}</option>)}
+            </select></label>
+          </div>}
           {section.section_type === "personal" ? <div className="cv-panel-body"><p>The information below belongs to this CV.</p>
             <button className="cv-btn" disabled={busy} onClick={() => setDialog({ kind: "personal" })}>Edit personal details</button>
             <dl className="cv-personal-list">{Object.entries(cv.personal_details_snapshot).map(([key, value]) =>
@@ -225,6 +238,7 @@ function Editor({ cv, catalog, api, setUnsaved, reload }: {
     {dialog?.kind === "settings" && <SettingsDialog cv={cv} catalog={catalog} {...draftProps} />}
     {dialog?.kind === "personal" && <PersonalDialog details={cv.personal_details_snapshot} {...draftProps} />}
     {dialog?.kind === "templates" && <TemplatesDialog api={api} cv={cv} catalog={catalog} save={save} close={close} />}
+    {dialog?.kind === "design" && <DesignDialog api={api} cv={cv} palettes={catalog.palettes ?? {}} {...draftProps} />}
     {dialog?.kind === "export" && <ExportDialog api={api} cvId={cv.id} template={cv.template} onClose={close} notify={notify}
       confirmedRevision={() => unsaved || lock.current ? undefined : currentRevision.current} />}
     {dialog?.kind === "section" && <AddSectionDialog cv={cv} catalog={catalog} close={close} onAdd={async (data) => {

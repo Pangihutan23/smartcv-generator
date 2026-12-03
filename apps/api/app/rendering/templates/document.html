@@ -26,11 +26,19 @@
       --leading: {{ template.typography.line_height }};
       --section-gap: {{ template.spacing.section_gap }}px;
       --item-gap: {{ template.spacing.item_gap }}px;
-      --ink: {{ template.palette.ink }};
-      --muted: {{ template.palette.muted }};
-      --accent: {{ template.palette.accent }};
-      --rule: {{ template.palette.rule }};
-      --paper: {{ template.palette.paper }};
+      --ink: {{ colors.ink }};
+      --muted: {{ colors.muted }};
+      --accent: {{ colors.accent }};
+      --rule: {{ colors.rule }};
+      --paper: {{ colors.paper }};
+      --heading-color: {{ colors.heading }};
+      {% if design %}
+      --header-fill: {{ colors.header }};
+      --side-fill: {{ colors.sidebar }};
+      --on-header: {{ foreground(colors.header) }};
+      --on-side: {{ foreground(colors.sidebar) }};
+      --on-accent: {{ foreground(colors.accent) }};
+      {% endif %}
     }
   </style>
 </head>
@@ -43,6 +51,9 @@
   {%- endif -%}
 {%- endmacro %}
 <main class="paper" data-template="{{ document.template_key }}" data-version="{{ document.template_version }}" data-style="{{ template.section_layout }}">
+  {% if design %}
+    {% include "gallery.html" %}
+  {% else %}
   {% if not document.sections %}
   <p class="empty">{{ empty_hint }}</p>
   {% endif %}
@@ -89,6 +100,7 @@
     </section>
   {% endfor %}
   </div>
+  {% endif %}
 </main>
 </body>
 </html>

@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import type { CSSProperties } from "react";
 import { ApiError, message } from "../repository/repository-api";
 import { ErrorState, LoadingState } from "../repository/repository-ui";
 import type { CV, CVApi, Language, Snapshot, SnapshotField, Template } from "./cv-api";
+import { PaperFrame } from "./cv-gallery";
 
 const fieldLabelsID: Record<string, string> = {
   description: "Deskripsi", start_date: "Mulai", end_date: "Selesai", issue_date: "Diterbitkan",
@@ -21,26 +21,6 @@ const choiceLabelsID: Record<string, string> = {
   technical: "Teknis", soft: "Nonteknis", individual: "Individu", team: "Tim",
   academic: "Akademik", personal: "Pribadi", research: "Riset", open_source: "Sumber terbuka",
 };
-
-export function templateStyle(template: Template): CSSProperties {
-  const { spacing, palette, typography, layout } = template;
-  return {
-    "--cv-paper": palette.paper, "--cv-ink": palette.ink, "--cv-muted": palette.muted,
-    "--cv-accent": palette.accent, "--cv-rule": palette.rule, "--cv-gap": spacing.section_gap + "px",
-    "--cv-padding": spacing.page_padding + "px", "--cv-heading-font": typography.heading_font,
-    "--cv-body-font": typography.body_font, "--cv-font-size": typography.body_size + "px",
-    "--cv-leading": typography.line_height, "--cv-columns": layout.columns,
-    "--cv-align": layout.header_align, "--cv-page-ratio": layout.page_width_mm + " / " + layout.page_height_mm,
-  } as CSSProperties;
-}
-
-export function TemplateSample({ template }: { template: Template }) {
-  return <span className="cv-template-sample" style={templateStyle(template)} data-style={template.preview.section_layout}
-    data-columns={template.preview.columns} data-align={template.preview.header_align} aria-hidden="true">
-    <span className="cv-sample-header"><i /><i /></span>
-    <span className="cv-sample-content"><span><i /><i /><i /></span><span><i /><i /><i /></span></span>
-  </span>;
-}
 
 function FieldValue({ field, language }: { field: SnapshotField; language: Language }) {
   const { value, kind } = field;
@@ -73,7 +53,7 @@ export function SnapshotBlock({ snapshot, language }: { snapshot: Snapshot; lang
 }
 
 export function CVPreview({ api, cv, template, zoom = 100, onConflict }: {
-  api: CVApi; cv: Pick<CV, "id" | "revision">; template?: Template; zoom?: number; onConflict?: () => void;
+  api: CVApi; cv: Pick<CV, "id" | "revision"> & { template?: Template }; template?: Template; zoom?: number; onConflict?: () => void;
 }) {
   const preview = useQuery({
     queryKey: ["cv-html", cv.id, cv.revision, template?.key, template?.version],
@@ -86,6 +66,9 @@ export function CVPreview({ api, cv, template, zoom = 100, onConflict }: {
     const conflict = preview.error instanceof ApiError && preview.error.code === "cv_conflict";
     return <ErrorState text={message(preview.error)}
       retry={conflict && onConflict ? onConflict : () => void preview.refetch()} />;
+  }
+  if ((template ?? cv.template)?.design) {
+    return <PaperFrame html={preview.data} title="CV document" zoom={zoom} />;
   }
   return <div className="cv-preview-scroll">
     <iframe className="cv-preview-document" title="CV document" sandbox="" referrerPolicy="no-referrer"

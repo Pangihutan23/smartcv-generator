@@ -108,7 +108,7 @@ def open_pdf(document, options):
 
 
 @pytest.mark.parametrize("key,version", TEMPLATES)
-def test_all_five_templates_pdf_quality(key, version):
+def test_all_templates_pdf_quality(key, version):
     options = ExportSettings(page_size="Letter" if key == "classic-professional" else "A4")
     document = document_for(key, version=version)
     with open_pdf(document, options) as pdf:
@@ -117,6 +117,8 @@ def test_all_five_templates_pdf_quality(key, version):
         page = pdf[0]
         assert abs(page.rect.width - width) < 2 and abs(page.rect.height - height) < 2
         text = page.get_text()
+        gallery = "design" in TEMPLATES[(key, version)]
+        flat_text = " ".join(text.split())
         for expected in (
             "Éléonore Łukasz",
             "Pengembangan Aplikasi Berbasis Kecerdasan Buatan",
@@ -127,10 +129,17 @@ def test_all_five_templates_pdf_quality(key, version):
             "15 Agu 2025",
             "Halaman 1 dari 1",
         ):
-            assert expected in " ".join(text.split()), (key, expected)
+            if gallery:
+                assert expected.casefold() in flat_text.casefold(), (key, expected)
+            else:
+                assert expected in flat_text, (key, expected)
         for absent in ("Hidden record", "Empty section", "PRIVATE VALUE", "Original title"):
             assert absent not in text
-        assert text.index("Personal information") < text.index("Visible section")
+        if gallery:
+            assert "personal information" in flat_text.casefold()
+            assert "visible section" in flat_text.casefold()
+        else:
+            assert text.index("Personal information") < text.index("Visible section")
         assert text.index("Selected project") < text.index("Conclusion")
         links = {link.get("uri") for link in page.get_links()}
         assert links == {

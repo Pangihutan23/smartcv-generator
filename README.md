@@ -67,6 +67,8 @@ npm.cmd run build
 
 Hasil verifikasi 2 Desember 2026 tersedia di [kesiapan rilis lokal](docs/SMARTCV_AI_RELEASE_READINESS.md). Lihat [panduan pemeliharaan PowerShell](docs/SMARTCV_AI_MAINTENANCE_GUIDE.md) untuk startup, shutdown, tes, backup dan pemulihan.
 
+SmartCV menyediakan 13 template dengan pratinjau visual, warna per CV, serta pengaturan foto dan penempatan bagian pada template baru. Buka **My CVs**, pilih **Create CV** atau **Change template**, lalu gunakan **Design settings**. Pembaruan ini membutuhkan migrasi SmartCV `0006_cv_design_settings`. [Panduan dan delapan hasil render](docs/ADVANCED_CV_TEMPLATE_SYSTEM.md)
+
 ## Struktur workspace
 
 ```text

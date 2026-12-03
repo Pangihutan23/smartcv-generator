@@ -40,6 +40,7 @@ def ordered():
 cvs = Table(
     "cvs",
     metadata,
+    Column("design_settings", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
     Column("id", Uuid, primary_key=True),
     Column("user_id", Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True),
     Column("title", String(160), nullable=False),

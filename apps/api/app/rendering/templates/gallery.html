@@ -1,0 +1,127 @@
+{% macro portrait() %}
+<figure class="gallery-portrait" data-shape="{{ design.portrait_shape }}">
+  {% if photo and photo.get('image') %}
+  <img src="{{ photo.image }}" alt="{{ 'Foto profil' if document.language == 'id' else 'Profile photograph' }}"
+    style="--photo-x:{{ photo.get('x', 50) }}%;--photo-y:{{ photo.get('y', 50) }}%;--photo-zoom:{{ photo.get('zoom', 100) / 100 }}">
+  {% else %}
+  <span class="portrait-placeholder" aria-hidden="true"></span>
+  {% endif %}
+</figure>
+{% endmacro %}
+
+{% macro identity() %}
+{% if document.author or document.professional_title %}
+<div class="gallery-identity">
+  {% if document.author %}<h1 class="name">{{ document.author }}</h1>{% endif %}
+  {% if document.professional_title %}<p class="role">{{ document.professional_title }}</p>{% endif %}
+</div>
+{% endif %}
+{% endmacro %}
+
+{% macro contacts(section) %}
+<ul class="contact">
+  {% for field in section.personal %}
+  <li aria-label="{{ field.label }}">{{ value(field.values[0]) }}</li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+
+{% macro content(section) %}
+{% if section.items or section.personal %}
+<section data-type="{{ section.kind }}" data-category="{{ section.category }}">
+  <h2>{{ section.title }}</h2>
+  {% if section.personal %}{{ contacts(section) }}{% endif %}
+  {% for item in section.items %}
+  <article class="item">
+    {% set timeline = document.template_key in ('premium-yellow-timeline', 'professional-blue-header') %}
+    {% set date_keys = ('start_date', 'end_date') if timeline else () %}
+    {% set dates = item.fields | selectattr('key', 'in', date_keys) | list %}
+    <div class="gallery-item-title">
+      <div>
+      {% if item.title %}<h3>{{ item.title }}</h3>{% endif %}
+      {% if item.subtitle %}<p class="subtitle">{{ item.subtitle }}</p>{% endif %}
+      </div>
+      {% if dates %}
+      <dl class="item-dates">
+        {% for field in dates %}
+          <div><dt>{{ field.label }}</dt><dd>{{ value(field.values[0]) }}</dd></div>
+        {% endfor %}
+      </dl>
+      {% endif %}
+    </div>
+    {% if item.text %}<p class="prose">{{ item.text }}</p>{% endif %}
+    {% if design.meters and item.level is not none and section.category in ('skills', 'languages') %}
+      <div class="skill-meter" aria-hidden="true" style="--level:{{ item.level }}%"></div>
+    {% endif %}
+    {% set fields = item.fields | rejectattr('key', 'in', date_keys) | list %}
+    {% if fields %}
+    <dl class="fields">
+      {% for field in fields %}
+      <div>
+        <dt>{{ field.label }}</dt>
+        <dd>
+        {% if field.is_list %}
+          <ul>{% for entry in field.values %}<li>{{ value(entry) }}</li>{% endfor %}</ul>
+        {% else %}
+          {% for entry in field.values %}{{ value(entry) }}{% endfor %}
+        {% endif %}
+        </dd>
+      </div>
+      {% endfor %}
+    </dl>
+    {% endif %}
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
+{% endmacro %}
+
+{% macro area(name, extra="") %}
+<div data-area="{{ name }}" class="gallery-area {{ extra }}">
+  {% for section in regions[name] %}
+    {% if not (name == 'header' and section.kind == 'personal' and blue) %}
+      {{ content(section) }}
+    {% endif %}
+  {% endfor %}
+</div>
+{% endmacro %}
+
+{% set blue = document.template_key == 'professional-blue-header' %}
+{% if document.sections or (photo and photo.get('image')) %}
+  {% if 'sidebar' in regions %}
+  <div class="gallery-split">
+    <aside class="gallery-side">
+      {{ portrait() }}
+      {{ area('sidebar') }}
+    </aside>
+    <div class="gallery-main">
+      <header class="gallery-mast">{{ identity() }}</header>
+      {{ area('header', 'gallery-lead') }}
+      {{ area('main') }}
+      {{ area('footer', 'gallery-footer') }}
+    </div>
+  </div>
+  {% else %}
+  <header class="gallery-mast">
+    {{ portrait() }}
+    {{ identity() }}
+    {% if blue %}
+      {% for section in regions.header if section.kind == 'personal' and section.personal %}
+      <div class="gallery-mast-contact"><h2>{{ section.title }}</h2>{{ contacts(section) }}</div>
+      {% endfor %}
+    {% endif %}
+  </header>
+  {{ area('header', 'gallery-lead') }}
+  {% if 'main' in regions %}
+    {{ area('main', 'gallery-single') }}
+  {% else %}
+    <div class="gallery-columns">
+      {{ area('left') }}
+      {{ area('right') }}
+    </div>
+  {% endif %}
+  {{ area('footer', 'gallery-footer') }}
+  {% endif %}
+{% else %}
+  <p class="empty">{{ empty_hint }}</p>
+{% endif %}

@@ -8,11 +8,21 @@ from fastapi.responses import HTMLResponse
 
 from app.api.deps import CurrentUserID, DatabaseSession
 from app.rendering.html_renderer import CSP
-from app.rendering.render_schemas import ExportSettings, HTMLSettings
+from app.rendering.render_schemas import DraftHTMLSettings, ExportSettings, HTMLSettings
 from app.services import pdf_export_service as service
 
 router = APIRouter(prefix="/cvs", tags=["CV export"])
 PRIVATE_HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+
+
+def private_html(html: str) -> HTMLResponse:
+    return HTMLResponse(
+        content=html,
+        headers={
+            **PRIVATE_HEADERS,
+            "Content-Security-Policy": CSP + "; img-src data:; frame-ancestors 'none'; sandbox",
+        },
+    )
 
 
 @router.get("/{cv_id}/render/html", response_class=HTMLResponse)
@@ -23,13 +33,18 @@ def render_cv(
     settings: Annotated[HTMLSettings, Query()],
 ) -> HTMLResponse:
     document = service.load_document(db, user_id, cv_id, settings.expected_revision)
-    return HTMLResponse(
-        content=service.template_preview(document, settings),
-        headers={
-            **PRIVATE_HEADERS,
-            "Content-Security-Policy": CSP + "; frame-ancestors 'none'; sandbox",
-        },
-    )
+    return private_html(service.template_preview(document, settings))
+
+
+@router.post("/{cv_id}/render/html", response_class=HTMLResponse)
+def preview_design(
+    cv_id: UUID,
+    db: DatabaseSession,
+    user_id: CurrentUserID,
+    settings: DraftHTMLSettings,
+) -> HTMLResponse:
+    document = service.load_document(db, user_id, cv_id, settings.expected_revision)
+    return private_html(service.template_preview(document, settings))
 
 
 @router.post(

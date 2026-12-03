@@ -19,6 +19,7 @@ from app.schemas.cv import (
     PersonalDetails,
     SectionCreate,
 )
+from app.schemas.cv_design import merge_design
 
 
 class InvalidCV(ApplicationError):
@@ -102,17 +103,26 @@ def detail(db, cv, *, visible_only=False):
         section.pop("user_id")
         section["items"] = grouped[section["id"]]
     personal_visible = any(section["section_type"] == "personal" for section in results)
+    if visible_only and not personal_visible:
+        cv = {
+            **cv,
+            "personal_details_snapshot": {},
+            "design_settings": {**cv.get("design_settings", {}), "photo": None},
+        }
     return {
         **cv,
         "sections": results,
         "template": TEMPLATES[(cv["template_key"], cv["template_version"])],
-        **({"personal_details_snapshot": {}} if visible_only and not personal_visible else {}),
     }
 
 
 def list_cvs(db: Session, user_id: UUID, opts: ListOptions) -> list[dict]:
     statement = select(
-        *[column for column in cvs.c if column.name != "personal_details_snapshot"]
+        *[
+            column
+            for column in cvs.c
+            if column.name not in {"personal_details_snapshot", "design_settings"}
+        ]
     ).where(cvs.c.user_id == user_id)
     if opts.status:
         statement = statement.where(cvs.c.status == opts.status)
@@ -171,7 +181,7 @@ def finish(db, cv, **changes):
 
 
 def update_cv(db: Session, cv: dict, data: CVUpdate):
-    changes = data.model_dump(exclude_unset=True, exclude={"expected_revision"})
+    changes = data.model_dump(exclude_unset=True, exclude={"expected_revision", "design_settings"})
     for key in ("title", "cv_type", "language", "template_key", "template_version", "status"):
         if key in changes and changes[key] is None:
             raise InvalidCV
@@ -182,6 +192,12 @@ def update_cv(db: Session, cv: dict, data: CVUpdate):
         or (updated["template_key"], updated["template_version"]) not in TEMPLATES
     ):
         raise InvalidCV
+    if data.design_settings is not None:
+        changes["design_settings"] = merge_design(
+            cv["design_settings"],
+            data.design_settings,
+            remember=True,
+        )
     return finish(db, cv, **changes)
 
 
@@ -208,6 +224,7 @@ def duplicate(db: Session, cv: dict, data: Duplicate):
             "template_key",
             "template_version",
             "personal_details_snapshot",
+            "design_settings",
         )
     }
     if data.title is not None:

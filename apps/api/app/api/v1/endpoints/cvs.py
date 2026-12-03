@@ -6,8 +6,18 @@ from uuid import UUID
 from fastapi import APIRouter, Query, Response
 
 from app.api.deps import CurrentUserID, DatabaseSession
-from app.core.cv_templates import CV_TYPES, LANGUAGES, SECTION_PRESETS, SOURCE_CATEGORIES, TEMPLATES
+from app.api.v1.endpoints.cv_export import private_html
+from app.core.cv_templates import (
+    CV_TYPES,
+    LANGUAGES,
+    PALETTES,
+    SECTION_PRESETS,
+    SOURCE_CATEGORIES,
+    TEMPLATES,
+)
 from app.models.cv import cvs, items, sections
+from app.rendering.gallery_sample import sample_html
+from app.rendering.render_schemas import PageSize
 from app.schemas.cv import (
     CVCreate,
     CVUpdate,
@@ -39,7 +49,13 @@ def templates(_: CurrentUserID) -> dict:
         "languages": LANGUAGES,
         "section_presets": SECTION_PRESETS,
         "source_categories": {key: value.label for key, value in SOURCE_CATEGORIES.items()},
+        "palettes": PALETTES,
     }
+
+
+@router.get("/cv-templates/{key}/{version}/sample")
+def render_template_sample(key: str, version: int, _: CurrentUserID, paper: PageSize = "A4"):
+    return private_html(sample_html(key, version, paper))
 
 
 @router.post("/cvs", status_code=201)
@@ -134,6 +150,16 @@ def update_section(
     cv = service.get_cv(db, user_id, cv_id, data.expected_revision)
     section = service.child(db, sections, cv, section_id)
     changes = data.model_dump(exclude_none=True, exclude={"expected_revision"})
+    if placement := changes.pop("placement", None):
+        design = TEMPLATES[(cv["template_key"], cv["template_version"])].get("design")
+        if not design or (placement != "default" and placement not in design["regions"]):
+            raise service.InvalidCV
+        settings = section["settings"].copy()
+        if placement == "default":
+            settings.pop("placement", None)
+        else:
+            settings["placement"] = placement
+        changes["settings"] = settings
     service.update_child(db, sections, cv, section["id"], **changes)
     return service.finish(db, cv)
 

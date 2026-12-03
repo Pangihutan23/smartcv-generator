@@ -5,7 +5,7 @@ from typing import NamedTuple
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
-from app.core.cv_templates import TEMPLATES
+from app.core.cv_templates import TEMPLATES, design_colors
 from app.core.exceptions import ApplicationError
 from app.rendering.render_schemas import PAPER, CVRenderDocument, ExportSettings
 
@@ -20,6 +20,14 @@ ENVIRONMENT = Environment(
 HTML = ENVIRONMENT.get_template("document.html")
 DOCUMENT_CSS = (TEMPLATES_DIRECTORY / "document.css").read_text(encoding="utf-8")
 CSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+GALLERY_CSS = (TEMPLATES_DIRECTORY / "gallery.css").read_text(encoding="utf-8")
+
+
+def foreground(hex_color: str) -> str:
+    channels = [int(hex_color[index : index + 2], 16) / 255 for index in (1, 3, 5)]
+    linear = [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in channels]
+    luminance = sum(x * weight for x, weight in zip(linear, (0.2126, 0.7152, 0.0722), strict=True))
+    return "#000000" if luminance > 0.179 else "#ffffff"
 
 
 class RenderTooLarge(ApplicationError):
@@ -56,11 +64,33 @@ def render_html(document: CVRenderDocument, options: ExportSettings) -> PrintHTM
     margins = printing["margins_mm"] | options.margins.model_dump(exclude_none=True)
     width, height = PAPER[options.page_size]
     indonesia = document.language == "id"
+    design = template.get("design")
+    defaults = design_colors(template)
+    colors = defaults | {
+        key: value
+        for key, value in document.design_settings.get("colors", {}).items()
+        if key in defaults
+    }
+    regions = {}
+    photo = None
+    if design:
+        regions = {region: [] for region in design["regions"]}
+        for section in document.sections:
+            default = design["placements"].get(section.category or section.kind, design["primary"])
+            region = section.placement if section.placement in regions else default
+            regions[region].append(section)
+        if document.personal_visible:
+            photo = document.design_settings.get("photo")
     html = HTML.render(
         document=document,
         template=template,
-        csp=CSP,
-        css=DOCUMENT_CSS,
+        csp=CSP + ("; img-src data:" if design else ""),
+        css=DOCUMENT_CSS + (GALLERY_CSS if design else ""),
+        design=design,
+        colors=colors,
+        foreground=foreground,
+        regions=regions,
+        photo=photo,
         margins=margins,
         width=width,
         height=height,
@@ -69,7 +99,8 @@ def render_html(document: CVRenderDocument, options: ExportSettings) -> PrintHTM
         if indonesia
         else "Add visible content to preview your CV.",
     )
-    if len(html.encode("utf-8")) > 1024 * 1024:
+    image_size = len(photo.get("image") or "") if photo else 0
+    if len(html.encode("utf-8")) > 1024 * 1024 + image_size:
         raise RenderTooLarge
     header = (
         ENVIRONMENT.get_template("print-header.html").render(title=document.title)

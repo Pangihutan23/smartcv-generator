@@ -7,7 +7,8 @@ import { z } from "zod";
 import { message } from "../repository/repository-api";
 import { Modal } from "../repository/repository-ui";
 import { personalFields, type CV, type CVApi, type Catalog, type Item, type Mutation, type Personal, type PersonalKey, type Section, type TextContent } from "./cv-api";
-import { MetadataFields, metadataPayload, metadataSchema, metadataValues, type MetadataForm, TemplateChoices } from "./cv-dashboard";
+import { MetadataFields, metadataPayload, metadataSchema, metadataValues, type MetadataForm } from "./cv-dashboard";
+import { TemplateGallery } from "./cv-gallery";
 import { CVPreview } from "./cv-preview";
 
 type Save = (action: Mutation) => Promise<CV>;
@@ -197,9 +198,12 @@ export function TemplatesDialog({ api, cv, catalog, save, close }: { api: CVApi;
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
   const different = cv.template.key !== template.key || cv.template.version !== template.version;
-  return <Modal title="Choose a template" onClose={() => { if (!busy) close(); }}>
-    <TemplateChoices templates={catalog.templates} selected={template} onSelect={setTemplate} />
-    <CVPreview api={api} cv={cv} template={template} zoom={65} />
+  return <Modal title="Choose a template" className="cv-gallery-dialog" onClose={() => { if (!busy) close(); }}>
+    <TemplateGallery api={api} templates={catalog.templates} selected={template} onSelect={setTemplate} />
+    <details className="cv-gallery-own" open={different || undefined}>
+      <summary>Your CV in {template.name}</summary>
+      <CVPreview api={api} cv={cv} template={template} zoom={85} />
+    </details>
     {failure && <p role="alert" className="cv-error">{failure}</p>}
     <div className="cv-actions"><button className="cv-btn" disabled={busy} onClick={close}>Cancel</button>
       <button className="cv-btn cv-primary" disabled={!different || busy} onClick={async () => {

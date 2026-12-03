@@ -14,6 +14,7 @@ from pydantic import (
 )
 
 from app.core.cv_templates import CV_TYPES, LANGUAGES, SECTION_PRESETS, SOURCE_CATEGORIES, TEMPLATES
+from app.schemas.cv_design import DesignSettings, Region
 
 Short = Annotated[str, StringConstraints(strip_whitespace=True, max_length=160)]
 Title = Annotated[Short, StringConstraints(min_length=1)]
@@ -60,6 +61,7 @@ class CVUpdate(Versioned):
     template_key: Short | None = None
     template_version: Revision | None = None
     status: Status | None = None
+    design_settings: DesignSettings | None = None
 
 
 class Duplicate(Versioned):
@@ -92,6 +94,7 @@ class SectionCreate(Versioned):
 class SectionUpdate(Versioned):
     title: Title | None = None
     is_visible: bool | None = None
+    placement: Region | Literal["default"] | None = None
 
 
 class Reorder(Versioned):

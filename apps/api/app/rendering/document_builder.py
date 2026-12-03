@@ -159,7 +159,7 @@ def render_field(field: dict, language: str) -> RenderField:
         )
         for entry in entries
     )
-    return RenderField(label, values, isinstance(raw, list))
+    return RenderField(label, values, isinstance(raw, list), field["key"])
 
 
 def render_item(row: dict, language: str) -> RenderItem:
@@ -167,10 +167,27 @@ def render_item(row: dict, language: str) -> RenderItem:
     override = row["display_override"]
     effective = snapshot | override
     hidden = set(override.get("hidden_fields", ()))
+    levels = {
+        "basic": 25,
+        "beginner": 25,
+        "intermediate": 50,
+        "professional": 75,
+        "advanced": 75,
+        "fluent": 90,
+        "expert": 100,
+        "native": 100,
+    }
+    source_fields = snapshot.get("fields", ())
+    level = next(
+        (
+            levels.get(str(field["value"]))
+            for field in source_fields
+            if field["key"] == "proficiency" and field["key"] not in hidden
+        ),
+        None,
+    )
     fields = tuple(
-        render_field(field, language)
-        for field in snapshot.get("fields", ())
-        if field["key"] not in hidden
+        render_field(field, language) for field in source_fields if field["key"] not in hidden
     )
     return RenderItem(
         effective.get("title", ""),
@@ -178,6 +195,7 @@ def render_item(row: dict, language: str) -> RenderItem:
         effective.get("text", ""),
         fields,
         row["display_order"],
+        level,
     )
 
 
@@ -185,12 +203,14 @@ def build_document(cv: dict) -> CVRenderDocument:
     language = cv["language"]
     details = cv["personal_details_snapshot"]
     visible = []
+    personal_visible = False
     full_name = professional_title = ""
     for section in sorted(cv["sections"], key=lambda row: row["display_order"]):
         if not section["is_visible"]:
             continue
         personal = ()
         if section["section_type"] == "personal":
+            personal_visible = True
             full_name = details.get("full_name", "")
             professional_title = details.get("professional_title", "")
             personal = tuple(
@@ -228,6 +248,8 @@ def build_document(cv: dict) -> CVRenderDocument:
                     section["display_order"],
                     items,
                     personal,
+                    section.get("settings", {}).get("category", ""),
+                    section.get("settings", {}).get("placement", ""),
                 )
             )
     return CVRenderDocument(
@@ -241,4 +263,6 @@ def build_document(cv: dict) -> CVRenderDocument:
         tuple(visible),
         full_name,
         professional_title,
+        cv.get("design_settings", {}),
+        personal_visible,
     )

@@ -20,7 +20,13 @@ from app.models.cv import items, sections
 from app.rendering.document_builder import build_document
 from app.rendering.html_renderer import RenderTooLarge, UnknownTemplate, render_html
 from app.rendering.pdf_renderer import RenderFailed, render_pdf
-from app.rendering.render_schemas import CVRenderDocument, ExportSettings, HTMLSettings
+from app.rendering.render_schemas import (
+    CVRenderDocument,
+    DraftHTMLSettings,
+    ExportSettings,
+    HTMLSettings,
+)
+from app.schemas.cv_design import merge_design
 from app.services import cv_service
 
 MAX_ITEM_COUNT = 750
@@ -73,8 +79,13 @@ def template_preview(document: CVRenderDocument, settings: HTMLSettings) -> str:
             template_key=settings.template_key,
             template_version=settings.template_version,
         )
+    if isinstance(settings, DraftHTMLSettings):
+        document = replace(
+            document,
+            design_settings=merge_design(document.design_settings, settings.design),
+        )
     try:
-        return render_html(document, ExportSettings()).html
+        return render_html(document, ExportSettings(page_size=settings.page_size)).html
     except TemplateError as exc:
         log_failure(RenderFailed.code, exc)
         raise RenderFailed from exc
@@ -117,7 +128,9 @@ def generate_cv_pdf(
     options: ExportSettings,
 ) -> tuple[bytes, str]:
     document = load_document(db, user_id, cv_id, options.expected_revision)
-    if not document.sections:
+    photo = document.design_settings.get("photo") or {}
+    gallery = TEMPLATES[(document.template_key, document.template_version)].get("design")
+    if not document.sections and not (gallery and document.personal_visible and photo.get("image")):
         raise EmptyDocument
     try:
         html = render_html(document, options)

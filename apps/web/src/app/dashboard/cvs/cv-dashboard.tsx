@@ -10,8 +10,9 @@ import { useForm, type UseFormReturn } from "react-hook-form";
 import { z } from "zod";
 import { message } from "../repository/repository-api";
 import { EmptyState, ErrorState, Modal, Pagination } from "../repository/repository-ui";
-import { type CVMeta, type CVRow, type Catalog, type Mutation, type Status, type Template } from "./cv-api";
-import { CVPreview, TemplateSample } from "./cv-preview";
+import { type CVMeta, type CVRow, type Catalog, type Mutation, type Status } from "./cv-api";
+import { CVPreview } from "./cv-preview";
+import { TemplateGallery } from "./cv-gallery";
 import { useCatalog, useCVList, useCVSession } from "./cv-session";
 import { ActionButton, PageTitle, Skeleton } from "../workspace-ui";
 
@@ -49,19 +50,6 @@ export function metadataPayload(values: MetadataForm) {
     target_company: values.target_company || null, description: values.description || null };
 }
 
-export function TemplateChoices({ templates, selected, onSelect }: {
-  templates: Template[]; selected: Template; onSelect: (template: Template) => void;
-}) {
-  return <fieldset className="cv-templates"><legend>Templates</legend>
-    {templates.map((template) => <label key={template.key + template.version} className="cv-template">
-      <input type="radio" name="cv-template" checked={selected.key === template.key && selected.version === template.version}
-        onChange={() => onSelect(template)} />
-      <TemplateSample template={template} />
-      <span><strong>{template.name}</strong><small>{template.description}</small></span>
-    </label>)}
-  </fieldset>;
-}
-
 export function CreateDialog({ catalog, onClose }: { catalog: Catalog; onClose: () => void }) {
   const { api, notify, setUnsaved } = useCVSession();
   const router = useRouter();
@@ -84,11 +72,11 @@ export function CreateDialog({ catalog, onClose }: { catalog: Catalog; onClose: 
   useEffect(() => { setUnsaved(dirty || create.isPending); }, [dirty, create.isPending, setUnsaved]);
   useEffect(() => () => setUnsaved(false), [setUnsaved]);
   const close = () => { if (!create.isPending && (!dirty || window.confirm("Discard this CV draft?"))) onClose(); };
-  return <Modal title="Create CV" onClose={close}>
+  return <Modal title="Create CV" className="cv-gallery-dialog" onClose={close}>
     <form className="cv-form" noValidate onSubmit={form.handleSubmit((values) => create.mutate(values))}>
       <MetadataFields form={form} catalog={catalog} />
       <label className="cv-check"><input type="checkbox" checked={account} onChange={(event) => setAccount(event.target.checked)} />Copy my account name and email into this CV</label>
-      <TemplateChoices templates={catalog.templates} selected={template} onSelect={setTemplate} />
+      <TemplateGallery api={api} templates={catalog.templates} selected={template} onSelect={setTemplate} />
       {create.isError && <p className="cv-error" role="alert">{message(create.error)}</p>}
       <div className="cv-actions"><button className="cv-btn" type="button" disabled={create.isPending} onClick={close}>Cancel</button>
         <button className="cv-btn cv-primary" type="submit" disabled={create.isPending}>{create.isPending ? "Creating…" : "Create CV"}</button></div>

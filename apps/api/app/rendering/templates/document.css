@@ -4,7 +4,7 @@ p, h2, h3, ul, dl, dd { margin: 0; }
 p, h2, h3, dt, dd, li, a { overflow-wrap: anywhere; }
 .sections { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); gap: var(--section-gap); align-items: start; }
 section[data-type="personal"] { grid-column: 1 / -1; text-align: var(--align); }
-h2 { color: var(--accent); font: 700 1.04em/1.35 var(--heading), "Segoe UI", sans-serif; margin-bottom: 7px; }
+h2 { color: var(--heading-color); font: 700 1.04em/1.35 var(--heading), "Segoe UI", sans-serif; margin-bottom: 7px; }
 h3 { font-size: 1em; font-weight: 700; }
 .paper:is([data-style="rule"], [data-style="double"]) h2 { border-bottom: 1px solid var(--rule); padding-bottom: 4px; }
 .paper[data-style="double"] h2 { border-bottom-style: double; border-bottom-width: 3px; }

@@ -1,10 +1,12 @@
 """Contracts for the template engine and export settings."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.schemas.cv_design import DesignSettings
 
 Millimeters = Annotated[int, Field(ge=12, le=28)]
 PageSize = Literal["A4", "Letter"]
@@ -34,12 +36,17 @@ class HTMLSettings(BaseModel):
     template_key: Annotated[str, Field(max_length=64)] | None = None
     template_version: Annotated[int, Field(ge=1)] | None = None
     expected_revision: Annotated[int, Field(ge=1)] | None = None
+    page_size: PageSize = "A4"
 
     @model_validator(mode="after")
     def template_pair(self):
         if (self.template_key is None) != (self.template_version is None):
             raise ValueError("Specify a template key and version together.")
         return self
+
+
+class DraftHTMLSettings(HTMLSettings):
+    design: DesignSettings
 
 
 @dataclass(frozen=True)
@@ -53,6 +60,7 @@ class RenderField:
     label: str
     values: tuple[RenderValue, ...]
     is_list: bool = False
+    key: str = ""
 
 
 @dataclass(frozen=True)
@@ -62,6 +70,7 @@ class RenderItem:
     text: str
     fields: tuple[RenderField, ...]
     display_order: int
+    level: int | None = None
 
 
 @dataclass(frozen=True)
@@ -71,6 +80,8 @@ class RenderSection:
     display_order: int
     items: tuple[RenderItem, ...]
     personal: tuple[RenderField, ...] = ()
+    category: str = ""
+    placement: str = ""
 
 
 @dataclass(frozen=True)
@@ -85,3 +96,5 @@ class CVRenderDocument:
     sections: tuple[RenderSection, ...]
     author: str = ""
     professional_title: str = ""
+    design_settings: dict = field(default_factory=dict)
+    personal_visible: bool = False
